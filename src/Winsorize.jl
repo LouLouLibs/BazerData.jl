@@ -35,6 +35,9 @@ function winsorize(x::AbstractVector{T};
 
     isempty(x) && error("input vector is empty")
 
+    # Quantile can copy a dense numeric vector at its known length.
+    # Collecting skipmissing instead grows a temporary vector incrementally.
+    data = x isa Vector{<:Real} ? x : skipmissing(x)
     if !isnothing(probs)
         (minimum(probs) < 0 || maximum(probs) > 1) && error("probabilities must be in [0, 1]")
         lower_percentile = minimum(probs)
@@ -42,13 +45,13 @@ function winsorize(x::AbstractVector{T};
         verbose && any(ismissing, x) && (@info "Some missing data skipped in winsorizing")
         verbose && !isnothing(cutpoints) && (@info "input cutpoints ignored ... using probabilities")
 
-        cut_lo = (lower_percentile==0) ? minimum(skipmissing(x)) : quantile(skipmissing(x), lower_percentile)
-        cut_hi = (upper_percentile==1) ? maximum(skipmissing(x)) : quantile(skipmissing(x), upper_percentile)
+        cut_lo = (lower_percentile==0) ? minimum(skipmissing(x)) : quantile(data, lower_percentile)
+        cut_hi = (upper_percentile==1) ? maximum(skipmissing(x)) : quantile(data, upper_percentile)
         cutpoints = (cut_lo, cut_hi)
         
     elseif isnothing(cutpoints)
         verbose && any(ismissing, x) && (@info "Some missing data skipped in winsorizing")
-        l = quantile(skipmissing(x), [0.25, 0.50, 0.75])
+        l = quantile(data, [0.25, 0.50, 0.75])
         cutpoints = (l[2] - IQR * (l[3]-l[1]), l[2] + IQR * (l[3]-l[1]) )
         verbose && @info "Inferred cutpoints are ... $cutpoints (using interquartile range x $IQR from median)"
     end
@@ -66,8 +69,23 @@ function winsorize(x::AbstractVector{T};
         y = Vector{Union{T, eltype(replace_value)}}(x)
     end
     
-    y[findall(skipmissing(x .< cutpoints[1]))] .= replace_value[1];
-    y[findall(skipmissing(x .> cutpoints[2]))] .= replace_value[2];
+    if x isa Vector{<:Union{Missing,Real}}
+        _replace_outliers!(y, x, cutpoints, replace_value)
+    else
+        y[findall(skipmissing(x .< cutpoints[1]))] .= replace_value[1]
+        y[findall(skipmissing(x .> cutpoints[2]))] .= replace_value[2]
+    end
 
     return y
+end
+
+# Preserve the order of assignments for overlapping cutpoints, and always
+# compare the original values. No boolean masks or index lists are needed.
+function _replace_outliers!(y, x, cuts, replacements)
+    for i in eachindex(x)
+        coalesce(x[i] < cuts[1], false) && (y[i] = replacements[1])
+    end
+    for i in eachindex(x)
+        coalesce(x[i] > cuts[2], false) && (y[i] = replacements[2])
+    end
 end
