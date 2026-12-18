@@ -117,7 +117,7 @@ end
 """ 
     panel_fill(...)
 
-    Same as panel_fill but without modification in place in place
+    Same as `panel_fill!`, but returns a new DataFrame and leaves `df` unchanged
 """    
 function panel_fill(
     df::DataFrame,
