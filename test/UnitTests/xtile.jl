@@ -1,6 +1,6 @@
 @testset "xtile" begin
 
-    df = dropmissing(DataFrame(PalmerPenguins.load()))
+    df = dropmissing(load_penguins())
 
     # -- test on strings (lexicographic ordering)
     a = xtile(df.species, 2)
@@ -124,4 +124,123 @@ end
     @test_throws Exception xtile([1.0, 2.0, 3.0], 0)
     @test_throws Exception xtile([1.0, 2.0, 3.0], -1)
 
+end
+
+
+# --------------------------------------------------------------------------------------------------
+# The label of the first group and where the maximum goes are deliberately not tested below:
+# `xtile` currently returns labels 0..n, that is n + 1 groups, with the maximum alone in the last.
+@testset "xtile - group membership" begin
+
+    # 100 observations per decile; the maximum is left out, see above
+    result = xtile(1:1000, 10)
+    @test result isa Vector{Int}
+    @test result[1:999] .- result[1] == repeat(0:9, inner=100)[1:999]
+
+    # order of the data does not matter, and the input is not modified
+    x = [30.0, 10.0, 50.0, 20.0, 40.0, 60.0]
+    x_copy = copy(x)
+    result = xtile(x, 3)
+    @test result[sortperm(x)] == xtile(sort(x), 3)
+    @test x == x_copy
+    @test result[2] == result[4] < result[1] == result[5] < result[3]   # {10,20} {30,40} {50,..}
+
+    # only ranks matter, not scale or element type
+    for T in (Int32, Float32, Float64, Rational{Int})
+        @test xtile(T.(1:20), 4) == xtile(1:20, 4)
+    end
+    @test xtile(100 .* (1:20) .- 7, 4) == xtile(1:20, 4)
+
+    # views and grouped use
+    @test xtile(view(collect(1:40), 1:20), 4) == xtile(1:20, 4)
+    df = DataFrame(g = repeat(["a", "b"], 20), x = [isodd(i) ? i : 1000 - i for i in 1:40])
+    transform!(groupby(df, :g), :x => (x -> xtile(x, 4)) => :q)
+    for g in ("a", "b")
+        sub = df[df.g .== g, :]
+        @test sub.q == xtile(sub.x, 4)
+    end
+
+    # strings are ranked alphabetically
+    s = ["pear", "apple", "fig", "apple", "kiwi", "fig"]
+    @test xtile(s, 3) == xtile([4, 1, 2, 1, 3, 2], 3)
+    @test xtile(view(s, :), 3) == xtile(s, 3)
+    @test xtile(s, 3, weights=Weights([1, 2, 3, 4, 5, 6])) ==
+        xtile([4, 1, 2, 1, 3, 2], 3, weights=Weights([1, 2, 3, 4, 5, 6]))
+end
+
+
+@testset "xtile - weights" begin
+    # unweighted median of 1:4 is 2.5; with the weight on 4 it moves to 3.36, so 3 joins {1, 2}
+    x = [4, 1, 3, 2]
+    result = xtile(x, 2)
+    @test result[2] == result[4] < result[3]
+    result = xtile(x, 2, weights=Weights([7, 1, 1, 1]))
+    @test result[2] == result[4] == result[3] < result[1]
+
+    # weight on the second value: the median is 1.75, which isolates 1
+    result = xtile([3, 2, 1, 5, 4], 2, weights=Weights([1.0, 6.0, 1.0, 1.0, 1.0]))
+    @test result[3] < result[2] == result[1] == result[5]
+
+    # scaling equal weights changes nothing
+    @test xtile(1:50, 5, weights=Weights(fill(0.5, 50))) == xtile(1:50, 5)
+
+    # with missing data, the weight of a missing value is ignored
+    x_m = [missing, 4, 1, 3, missing, 2]
+    w_m = Weights([1, 7, 1, 1, 50, 1])
+    result = xtile(x_m, 2, weights=w_m)
+    @test result isa Vector{Union{Int, Missing}}
+    @test isequal(result[[1, 5]], [missing, missing])
+    @test result[[2, 3, 4, 6]] == xtile([4, 1, 3, 2], 2, weights=Weights([7, 1, 1, 1]))
+    @test isequal(xtile([missing, "d", "a", "c", missing, "b"], 2, weights=w_m), result)
+
+    # invalid weights
+    @test_throws ArgumentError xtile([1.0, 2.0], 2, weights=Weights([1, 1, 1]))
+    @test_throws ArgumentError xtile([1.0, 2.0], 2, weights=Weights([1, -1]))
+end
+
+
+@testset "xtile - missing and validation" begin
+    x = Union{Missing, Float64}[3.0, missing, 1.0, 2.0, missing, 4.0]
+    result = xtile(x, 2)
+    @test findall(ismissing, result) == [2, 5]
+    @test collect(skipmissing(result)) == xtile([3.0, 1.0, 2.0, 4.0], 2)
+
+    # column that allows missing but has none
+    @test xtile(Vector{Union{Missing, Int}}(1:10), 5) == xtile(1:10, 5)
+    @test xtile(Vector{Union{Missing, String}}(["b", "a"]), 2) == xtile(["b", "a"], 2)
+
+    @test_throws r"n_quantiles must be >= 1" xtile([1.0, 2.0], 0)
+    @test_throws r"n_quantiles must be >= 1" xtile(["a", "b"], 0)
+    @test_throws r"n_quantiles must be >= 1" xtile([1.0, missing], 0)
+    @test_logs (:warn, "More quantiles than data") xtile([1.0, 2.0], 3)
+    @test_logs xtile([1.0, 2.0, 3.0], 3)
+end
+
+
+@testset "xtile - known bugs" begin
+    # BUG: the length of the weights is not checked when the data has missing values
+    @test_broken is_clear_error(caught(() ->
+        xtile([1.0, missing, 3.0], 2, weights=Weights([1, 1, 1, 50]))))
+    @test_broken is_clear_error(caught(() ->
+        xtile([1, 2, missing], 2, weights=Weights([1, 1]))))
+    # BUG: the number of groups is not checked when every value is missing
+    @test_broken is_clear_error(caught(() -> xtile([missing, missing], 0)))
+    # BUG: unsigned number of groups
+    @test_broken xtile([1, 2, 3], UInt(2)) == xtile([1, 2, 3], 2)
+    # BUG: cutpoints are Float64, so adding a constant to large integers changes the groups
+    @test_broken xtile([2^53, 2^53 + 1, 2^53 + 2], 2) == xtile([0, 1, 2], 2)
+
+    # BUG: these element types recurse until the stack overflows. Supporting or refusing them are
+    # both fine. Runs in a separate process because an overflow can corrupt this one.
+    for data in ("Number[1, 2.0, 3]", "[1 + 2im, 3im]", "Union{Int, String}[1, \"a\"]")
+        code = """
+            using BazerData
+            exit(try xtile($data, 2); 0 catch e; e isa StackOverflowError ? 42 : 0 end)
+            """
+        cmd = `$(Base.julia_cmd()) --code-coverage=none --startup-file=no
+               --project=$(Base.active_project()) -e $code`
+        status = run(pipeline(ignorestatus(cmd), stdout=devnull, stderr=devnull)).exitcode
+        @test status in (0, 42)     # anything else means the check itself did not run
+        @test_broken status == 0
+    end
 end

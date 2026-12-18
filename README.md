@@ -21,11 +21,11 @@ The readme serves as documentation; there might be more examples inside of the t
 
 `BazerData.jl` is now a registered package. You can install from the main julia registry via the julia package manager
 ```julia
-> import Pkg; Pkg.add("BazerData.jl")
+> import Pkg; Pkg.add("BazerData")
 # or in package mode in the REPL
 pkg> add BazerData 
 # or from the main github branch
-> import Pkg; Pkg.add("https://github.com/louloulibs/BazerData.jl#main")
+> import Pkg; Pkg.add(url="https://github.com/LouLouLibs/BazerData.jl", rev="main")
 ```
 
 
@@ -40,9 +40,9 @@ This relies on the `DataFrames.jl` package and is useful to get a quick overview
 ```julia
 using DataFrames
 using BazerData
-using PalmerPenguins
+using CSV
 
-df = DataFrame(PalmerPenguins.load())
+df = CSV.read(joinpath(pkgdir(BazerData), "test", "data", "penguins.csv"), DataFrame)
 
 tabulate(df, :island)
 tabulate(df, [:island, :species])
@@ -52,18 +52,21 @@ df = DataFrame(x = [1, 2, 2, "NA", missing], y = ["c", "c", "b", "z", "d"])
 tabulate(df, [:x, :y], group_type = :type) # only types for all group variables
 tabulate(df, [:x, :y], group_type = [:value, :type]) # mix value and types
 ```
-I have not implemented all the features of the stata tabulate function, but I am open to [suggestions](#3).
+I have not implemented all the features of the stata tabulate function, but I am open to [suggestions](https://github.com/LouLouLibs/BazerData.jl/issues).
 
 
 ### xtile
 
 See the [doc](https://louloulibs.github.io/BazerData.jl/dev/man/xtile_guide) or the [tests](test/UnitTests/xtile.jl) for examples.
 ```julia
+using Random
+using StatsBase: Weights
+
 sales = rand(10_000);
 a = xtile(sales, 10);
 b = xtile(sales, 10, weights=Weights(repeat([1], length(sales))) );
 # works on strings
-cities = [randstr() for _ in 10]
+cities = [randstring() for _ in 1:10]
 xtile(cities, 10)
 ```
 
@@ -75,7 +78,7 @@ There is a [`winsor`](https://juliastats.org/StatsBase.jl/stable/robust/#StatsBa
 
 See the doc for [examples](https://louloulibs.github.io/BazerData.jl/dev/man/winsorize_guide)
 ```julia
-df = DataFrame(PalmerPenguins.load())
+df = CSV.read(joinpath(pkgdir(BazerData), "test", "data", "penguins.csv"), DataFrame)
 winsorize(df.flipper_length_mm, probs=(0.05, 0.95)) # skipmissing by default
 transform(df, :flipper_length_mm =>
     (x->winsorize(x, probs=(0.05, 0.95), replace_value=missing)), renamecols=false)
@@ -90,6 +93,8 @@ I use the function sparingly, so it has not been tested extensively.
 
 See the following example (or the test suite) for more information.
 ```julia
+using Dates
+
 df_panel = DataFrame(        # missing t=2 for id=1
     id = ["a","a", "b","b", "c","c","c", "d","d","d","d"],
     t  = [Date(1990, 1, 1), Date(1990, 4, 1), Date(1990, 8, 1), Date(1990, 9, 1),
@@ -100,11 +105,11 @@ df_panel = DataFrame(        # missing t=2 for id=1
     v3 = [1,5,4,6,6,15,12.25, 21,22.5,17.2,1])
 
 panel_fill(df_panel, :id, :t, [:v1, :v2, :v3],
-    gap=Month(1), method=:backwards, uniquecheck=true, flag=true, merge=true)
+    gap=Month(1), method=:backwards, uniquecheck=true, flag=true)
 panel_fill(df_panel, :id, :t, [:v1, :v2, :v3],
-    gap=Month(1), method=:forwards, uniquecheck=true, flag=true, merge=true)
+    gap=Month(1), method=:forwards, uniquecheck=true, flag=true)
 panel_fill(df_panel, :id, :t, [:v1, :v2, :v3],
-    gap=Month(1), method=:linear, uniquecheck=true, flag=true, merge=true)
+    gap=Month(1), method=:linear, uniquecheck=true, flag=true)
 ```
 
 ### Leads and lags
