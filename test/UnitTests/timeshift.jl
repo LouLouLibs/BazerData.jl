@@ -233,3 +233,149 @@
 
 
 end
+
+
+# --------------------------------------------------------------------------------------------------
+# Slow reference: look every target time up in the time vector
+function lookup_shift(x, t, n)
+    targets = t .+ n
+    return [(j = findfirst(==(target), t); isnothing(j) ? missing : x[j]) for target in targets]
+end
+
+@testset "Time Shift - date periods" begin
+    x = [1, 2, 3, 4]
+    for (n, t) in [
+            Month(1)   => [Date(2019, 12, 1), Date(2020, 1, 1), Date(2020, 3, 1), Date(2020, 4, 1)],
+            Month(2)   => [Date(2019, 11, 1), Date(2020, 1, 1), Date(2020, 4, 1), Date(2020, 6, 1)],
+            Quarter(1) => [Date(2019, 10, 1), Date(2020, 1, 1), Date(2020, 7, 1), Date(2020, 10, 1)],
+            Year(1)    => [Date(2018), Date(2019), Date(2021), Date(2022)],
+            Week(1)    => [Date(2019, 12, 25), Date(2020, 1, 1), Date(2020, 1, 15), Date(2020, 1, 22)],
+            Day(1)     => [Date(2019, 12, 31), Date(2020, 1, 1), Date(2020, 2, 29), Date(2020, 3, 1)]]
+        # a gap in the middle breaks the link between the second and third rows
+        @test isequal(tlag(x, t, n=n), [missing, 1, missing, 3])
+        @test isequal(tlead(x, t, n=n), [2, missing, 4, missing])
+        @test isequal(tshift(x, t, n=n), [missing, 1, missing, 3])
+        @test isequal(tshift(x, t, n=-n), [2, missing, 4, missing])
+    end
+
+    # lead beyond the last date, and several steps at once
+    t = collect(Date(2020, 1, 1):Month(1):Date(2020, 6, 1))
+    @test isequal(tlead(1:6, t, n=Month(4)), [5, 6, missing, missing, missing, missing])
+    @test isequal(tlag(1:6, t, n=Month(4)), [missing, missing, missing, missing, 1, 2])
+    @test all(ismissing, tlead(1:6, t, n=Year(1)))
+    @test all(ismissing, tlag(1:6, t, n=Year(1)))
+end
+
+
+@testset "Time Shift - against a lookup" begin
+    rng = Xoshiro(1)
+    # first-of-period dates only: what a month before the 31st means is a separate question
+    for (n, step, start) in [(1, 1, 0), (3, 1, -20), (Day(1), Day(1), Date(2020, 2, 1)),
+                             (Week(1), Day(1), Date(2020, 2, 1)), (Month(1), Month(1), Date(2019, 3, 1)),
+                             (Month(5), Month(1), Date(2019, 3, 1)), (Quarter(1), Month(1), Date(2019, 3, 1)),
+                             (Year(1), Month(1), Date(2019, 3, 1)), (Millisecond(3), Millisecond(1), DateTime(2020))]
+        for _ in 1:20
+            keep = findall(rand(rng, 40) .< 0.6)
+            isempty(keep) && continue
+            t = [start + k * step for k in keep]
+            x = rand(rng, length(t))
+            @test isequal(tlag(x, t, n=n), lookup_shift(x, t, -n))
+            @test isequal(tlead(x, t, n=n), lookup_shift(x, t, n))
+        end
+    end
+end
+
+
+@testset "Time Shift - types and grouped use" begin
+    # DateTime and Float64 times; the default gap is one unit of the difference type
+    t = DateTime(2020) .+ Hour.([0, 1, 3])
+    @test isequal(tlag([1, 2, 3], t, n=Millisecond(Hour(1))), [missing, 1, missing])
+    @test isequal(tlead([1, 2, 3], t, n=Millisecond(Hour(2))), [missing, 3, missing])
+    @test isequal(tlag([1, 2, 3], [1.0, 2.0, 4.0]), [missing, 1, missing])
+    @test isequal(tlead([1, 2, 3], [0.5, 1.0, 2.0], n=0.5), [2, missing, missing])
+    @test isequal(tlag([1, 2, 3], Int32[1, 2, 4]), [missing, 1, missing])
+    @test isequal(tlag([1, 2], Union{Missing, Date}[Date(2020, 1, 1), Date(2020, 1, 2)]), [missing, 1])
+
+    # element type of the result, missing and text values, input untouched
+    x = [1.5, missing, 2.5, 3.5]
+    result = tlag(x, 1:4)
+    @test isequal(result, [missing, 1.5, missing, 2.5])
+    @test eltype(result) == Union{Missing, Float64}
+    @test isequal(x, [1.5, missing, 2.5, 3.5])
+    @test eltype(tlead([1, 2], [1, 2])) == Union{Missing, Int}
+    @test isequal(tlead(["a", "b", "c"], [1, 2, 4]), ["b", missing, missing])
+
+    # empty input
+    @test isempty(tlag(Float64[], Int[]))
+    @test eltype(tlag(Float64[], Int[])) == Union{Missing, Float64}
+    @test isempty(tlead(Float64[], Date[]))
+    @test eltype(tlead(Float64[], Date[])) == Union{Missing, Float64}
+
+    # by group, with ids interleaved
+    df = DataFrame(id = [1, 2, 1, 2, 1, 2], v = 1:6,
+                   t = [Date(2020, 1, 1), Date(2020, 1, 1), Date(2020, 2, 1),
+                        Date(2020, 3, 1), Date(2020, 3, 1), Date(2020, 4, 1)])
+    transform!(groupby(df, :id), [:v, :t] => ((v, t) -> tlag(v, t, n=Month(1))) => :lag,
+                                 [:v, :t] => ((v, t) -> tlead(v, t, n=Month(1))) => :lead)
+    @test isequal(df.lag, [missing, missing, 1, missing, 3, 4])
+    @test isequal(df.lead, [3, missing, 5, 6, missing, missing])
+end
+
+
+@testset "Time Shift - checks and messages" begin
+    dates = [Date(2020, 1, 1), Date(2020, 1, 2)]
+    for shift in (tlag, tlead)
+        @test_throws r"Time gap type does not match" shift([1, 2], [1, 2], n=1.0)
+        @test_throws r"Time gap type does not match" shift([1, 2], [1, 2], n=Day(1))
+        @test_throws r"shift value has to be positive" shift([1, 2], [1, 2], n=-1)
+        @test_throws r"shift value has to be positive" shift([1, 2], dates, n=Day(0))
+        @test_throws r"shift value has to be positive" shift([1, 2], dates, n=Month(-1))
+        @test_throws r"time vector not sorted" shift([1, 2], reverse(dates), n=Month(1))
+        @test_throws r"time vector not sorted" shift([1, 2], dates[[1, 1]])
+        @test_throws r"different lengths" shift([1, 2, 3], dates)
+
+        @test_logs (:info, r"Default gap inferred ... 1$") shift([1, 2], [1, 2], verbose=true)
+        @test_logs (:info, r"Default date gap inferred ... 1 day$") shift([1, 2], dates, verbose=true)
+        @test_logs (:info, r"No checks on increment") shift([1, 2], dates, n=Day(1), verbose=true)
+        @test_logs shift([1, 2], dates)
+
+        # the order check can be switched off
+        @test isequal(shift([1, 2], [1, 2], checksorted=false), shift([1, 2], [1, 2]))
+        @test length(shift([1, 2, 3], [3, 1, 2], checksorted=false)) == 3
+    end
+
+    # tshift passes its options on
+    @test_throws r"time vector not sorted" tshift([1, 2], [2, 1], n=1)
+    @test_throws r"time vector not sorted" tshift([1, 2], [2, 1], n=-1)
+    @test length(tshift([1, 2], [2, 1], n=1, checksorted=false)) == 2
+    @test_logs (:info, r"No checks on increment") tshift([1, 2], dates, n=Day(-1), verbose=true)
+    @test_throws r"shift value" tshift([1, 2], [1, 2], n=0)
+    result = @test_logs (:warn, r"shift not specified") tshift([1, 2], dates)
+    @test isequal(result, [missing, 1])
+end
+
+
+@testset "Time Shift - known bugs" begin
+    # BUG: `t - n` wraps around for unsigned or small integers
+    @test_broken isequal(tlag([1, 2, 3, 4], UInt8[0, 1, 2, 3]), [missing, 1, 2, 3])
+    @test_broken isequal(tlag([1, 2, 3, 4], UInt[1, 2, 3, 4], n=UInt(2)), [missing, missing, 1, 2])
+    @test_broken isequal(tlag([10, 20, 30], UInt8[0, 1, 255]), [missing, 10, missing])  # a future value
+    @test_broken isequal(tlead([10, 20], UInt8[1, 2], n=UInt8(255)), [missing, missing])
+
+    # BUG: a Date column that allows missing only takes Day gaps, even when no date is missing
+    t = Union{Missing, Date}[Date(2020, 1, 1), Date(2020, 2, 1)]
+    @test_broken isequal(tlag([1, 2], t, n=Month(1)), [missing, 1])
+    @test_broken isequal(tlead([1, 2], t, n=Month(1)), [2, missing])
+
+    # BUG: empty input without `n`; tlag and tlead return an empty vector
+    @test_broken isempty(tshift(Int[], Int[]))
+    # BUG: lengths are not compared when the time vector is empty
+    @test_broken is_clear_error(caught(() -> tlag([1], Int[])))
+    @test_broken is_clear_error(caught(() -> tlead([1], Int[])))
+
+    # BUG: when t - 1 == t in floating point, a value is its own lag
+    @test_broken correct_or_rejected(() -> tlag([10, 20], [1e20, 2e20]), [missing, missing])
+    # BUG: vectors that do not start at index 1 give values from the wrong rows
+    @test_broken correct_or_rejected(() -> collect(tlag(ZeroBased([10, 20, 30]), [1, 2, 3])),
+                                     [missing, 10, 20])
+end

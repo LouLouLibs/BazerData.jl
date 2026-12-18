@@ -119,3 +119,90 @@ end
     @test_throws Exception winsorize([1.0, 2.0, 3.0], probs=(-0.1, 0.9))
     @test_throws Exception winsorize([1.0, 2.0, 3.0], probs=(0.1, 1.1))
 end
+
+
+# --------------------------------------------------------------------------------------------------
+@testset "winsorize - exact values" begin
+    x = [100.0, 0.0, 3.0, 1.0, 4.0, 2.0]        # quartiles 1.25, 2.5, 3.75
+
+    # default: median +- 3 (q75 - q25) = (-5, 10)
+    @test winsorize(x) == [10.0, 0.0, 3.0, 1.0, 4.0, 2.0]
+    @test winsorize(-x) == -winsorize(x)
+    @test winsorize(x, IQR=0.5) == [3.75, 1.25, 3.0, 1.25, 3.75, 2.0]
+
+    # probabilities, in either order
+    y = collect(0.0:100.0)
+    @test winsorize(y, probs=(0.05, 0.9)) ≈ clamp.(y, 5, 90)
+    @test winsorize(y, probs=(0.9, 0.05)) ≈ clamp.(y, 5, 90)
+    # 0 and 1 leave that side alone
+    @test winsorize(y, probs=(0, 0.8)) ≈ clamp.(y, 0, 80)
+    @test winsorize(y, probs=(0.2, 1)) ≈ clamp.(y, 20, 100)
+    @test winsorize(y, probs=(0, 1)) == y
+    # probabilities win over cutpoints
+    @test winsorize(y, probs=(0.05, 0.9), cutpoints=(40, 60)) ≈ clamp.(y, 5, 90)
+
+    # cutpoints: values equal to a cutpoint are kept
+    @test winsorize(x, cutpoints=(1, 4)) == [4.0, 1.0, 3.0, 1.0, 4.0, 2.0]
+    @test winsorize(x, cutpoints=(1, 4), replace_value=(-9.0, 9.0)) == [9.0, -9.0, 3.0, 1.0, 4.0, 2.0]
+    @test isequal(winsorize(x, cutpoints=(1, 4), replace_value=missing),
+                  [missing, missing, 3.0, 1.0, 4.0, 2.0])
+    @test isequal(winsorize(x, probs=(0, 0.9), replace_value=(missing, missing)),
+                  [missing, 0.0, 3.0, 1.0, 4.0, 2.0])
+    @test winsorize([0, 5, 10], cutpoints=(2, 8)) == [2, 5, 8]
+    @test winsorize([0, 5, 10], cutpoints=(2.5, 7.5)) == [2.5, 5, 7.5]
+end
+
+
+@testset "winsorize - missing, copies and groups" begin
+    x = Union{Missing, Float64}[100.0, missing, 0.0, 3.0, 1.0, missing, 4.0, 2.0]
+    expected = [10.0, missing, 0.0, 3.0, 1.0, missing, 4.0, 2.0]
+    @test isequal(winsorize(x), expected)
+    @test isequal(winsorize(x, probs=(0, 1)), x)
+    @test isequal(winsorize(x, probs=(0, 0.8)), [4.0, missing, 0.0, 3.0, 1.0, missing, 4.0, 2.0])
+    # replace only one side by missing
+    @test isequal(winsorize(x, cutpoints=(1, 4), replace_value=(missing, 4.5)),
+                  [4.5, missing, missing, 3.0, 1.0, missing, 4.0, 2.0])
+
+    # always a new vector, even if nothing is replaced
+    y = [1.0, 2.0, 3.0]
+    y_win = winsorize(y, cutpoints=(0, 5))
+    @test y_win == y
+    @test y_win !== y
+    winsorize(y, cutpoints=(2, 2))
+    @test y == [1.0, 2.0, 3.0]
+    @test winsorize(view(y, 2:3), cutpoints=(0, 2.5)) == [2.0, 2.5]
+
+    # by group: each group has its own cutpoints
+    df = DataFrame(g = repeat(["a", "b"], inner=6), x = [0.0, 1, 2, 3, 4, 100, 0, 10, 20, 30, 40, 1000])
+    transform!(groupby(df, :g), :x => (x -> winsorize(x)) => :x_win)
+    @test df.x_win == [0.0, 1, 2, 3, 4, 10, 0, 10, 20, 30, 40, 100]
+end
+
+
+@testset "winsorize - messages" begin
+    x = [1.0, 2.0, 3.0]
+    x_m = [1.0, missing, 3.0]
+    @test_logs (:info, r"missing data skipped") winsorize(x_m, probs=(0.1, 0.9), verbose=true)
+    @test_logs (:info, r"input cutpoints ignored") winsorize(x, probs=(0.1, 0.9), cutpoints=(1, 2), verbose=true)
+    @test_logs (:info, r"Inferred cutpoints are ... \(-1.0, 5.0\) \(using interquartile range x 3") winsorize(x, verbose=true)
+    @test_logs (:info, r"missing data skipped") (:info, r"Inferred cutpoints") winsorize(x_m, verbose=true)
+    @test_logs winsorize(x_m)
+    @test_logs winsorize(x_m, probs=(0.1, 0.9), cutpoints=(1, 2))
+
+    @test_throws r"input vector is empty" winsorize(Float64[])
+    @test_throws r"probabilities must be in \[0, 1\]" winsorize(x, probs=(-0.1, 0.9))
+    @test_throws r"probabilities must be in \[0, 1\]" winsorize(x, probs=(0.1, 1.1))
+end
+
+
+@testset "winsorize - known bugs" begin
+    # BUG: reversed bounds change values inside them. Sorting or refusing the bounds are both fine.
+    @test_broken correct_or_rejected(() ->
+        winsorize([1.0, 2.0, 3.0, 4.0, 5.0], cutpoints=(4.0, 2.0)), [2.0, 2.0, 3.0, 4.0, 4.0])
+    @test_broken correct_or_rejected(() -> winsorize([0, 5, 10], IQR=-1), [0, 5, 10])
+
+    # BUG: with one side missing, the type of the other replacement value is ignored
+    @test_broken isequal(
+        winsorize([0, 5, 10, missing], cutpoints=(2, 8), replace_value=(missing, 7.5)),
+        [missing, 5, 7.5, missing])
+end
