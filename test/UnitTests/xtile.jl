@@ -6,7 +6,7 @@
     a = xtile(df.species, 2)
     b = xtile(df.species, 2; weights=Weights(repeat([1], inner=nrow(df))))
     @test a == b                                     # uniform weights == no weights
-    @test all(0 .<= a .<= 2)                        # bins in valid range
+    @test sort(unique(a)) == [1, 2]                  # bins in valid range
     # same species must get same bin
     for sp in unique(df.species)
         @test allequal(a[df.species .== sp])
@@ -20,18 +20,18 @@
     result = xtile(s_nonalpha, 2)
     @test allequal(result[1:3])         # all "z" in same bin
     @test allequal(result[4:5])         # all "a" in same bin
-    @test all(0 .<= result .<= 2)      # bins are valid
+    @test sort(unique(result)) == [1, 2]
     # lexicographic: "a" < "m" < "z"
     @test result[4] <= result[6]        # "a" <= "m"
     @test result[6] <= result[1]        # "m" <= "z"
 
     # -- test on int
     a = xtile(df.flipper_length_mm, 2);
-    @test sum(a)==173
+    @test sum(a)==495
     b = xtile(df.flipper_length_mm, 10);
-    @test sum(b)==1539
+    @test sum(b)==1798
     c = xtile(df.flipper_length_mm, 100);
-    @test sum(c)==16923
+    @test sum(c)==16407
     d = xtile(df.flipper_length_mm, 10, weights=Weights(repeat([1], inner=nrow(df))));
     @test d==b
     e = xtile(df.flipper_length_mm, 10, weights=Weights(rand(nrow(df))));
@@ -39,11 +39,11 @@
 
     # -- test on Float
     a = xtile(df.bill_depth_mm, 2);
-    @test sum(a)==173
+    @test sum(a)==497
     b = xtile(df.bill_depth_mm, 10);
-    @test sum(b)==1533
+    @test sum(b)==1815
     c = xtile(df.bill_depth_mm, 100);
-    @test sum(c)==16741
+    @test sum(c)==16574
     d = xtile(df.bill_depth_mm, 10, weights=Weights(repeat([1], inner=nrow(df))));
     @test d==b
     e = xtile(df.bill_depth_mm, 10, weights=Weights(rand(nrow(df))));
@@ -62,7 +62,7 @@
     s_m = ["a", "c", "g", missing, "e", missing, "za"]
     result_m = xtile(s_m, 3)
     @test count(ismissing, result_m) == 2           # missing preserved
-    @test all(0 .<= skipmissing(result_m) .<= 3)   # bins in valid range
+    @test all(1 .<= skipmissing(result_m) .<= 3)   # bins in valid range
     # lexicographic: a < c < e < g < za
     non_miss_idx = findall(!ismissing, s_m)
     non_miss_vals = s_m[non_miss_idx]
@@ -84,7 +84,7 @@ end
     @test all(ismissing, result)
     @test length(result) == 10
 
-    # single-element vector: searchsortedlast puts the value at the last quantile
+    # single-element vector
     result = xtile([42.0], 5)
     @test length(result) == 1
     @test result[1] isa Int
@@ -112,13 +112,12 @@ end
     @test allequal(result)
     @test length(result) == 100
 
-    # n_quantiles == 1: only the max element gets bin 1 (searchsortedlast behavior)
-    result = xtile(rand(50), 1)
-    @test all(r -> r in (0, 1), result)
+    # n_quantiles == 1: everything is in group 1
+    @test xtile(rand(50), 1) == ones(Int, 50)
 
     # large n_quantiles: bins are bounded by n_quantiles
     result = xtile(rand(100), 10)
-    @test all(r -> 0 <= r <= 10, result)
+    @test sort(unique(result)) == 1:10
 
     # n_quantiles validation
     @test_throws Exception xtile([1.0, 2.0, 3.0], 0)
@@ -128,14 +127,23 @@ end
 
 
 # --------------------------------------------------------------------------------------------------
-# The label of the first group and where the maximum goes are deliberately not tested below:
-# `xtile` currently returns labels 0..n, that is n + 1 groups, with the maximum alone in the last.
 @testset "xtile - group membership" begin
 
-    # 100 observations per decile; the maximum is left out, see above
+    # n groups numbered from 1 to n, 100 observations per decile
     result = xtile(1:1000, 10)
     @test result isa Vector{Int}
-    @test result[1:999] .- result[1] == repeat(0:9, inner=100)[1:999]
+    @test result == repeat(1:10, inner=100)
+    @test xtile(1:4, 2) == [1, 1, 2, 2]
+    @test xtile(1:4, 1) == [1, 1, 1, 1]
+    @test xtile(["a", "b", "c", "d"], 2) == [1, 1, 2, 2]
+    @test isequal(xtile([1, missing, 2, 3, 4], 2), [1, missing, 1, 2, 2])
+
+    # a value equal to a cutpoint goes in the lower group, and constant data in group 1
+    @test xtile([1, 2, 2, 3], 2) == [1, 1, 1, 2]
+    @test xtile(fill(5, 4), 2) == [1, 1, 1, 1]
+
+    # weights never push a value outside 1..n
+    @test all(extrema(xtile(randn(200), 7, weights=Weights(rand(200)))) == (1, 7) for _ in 1:200)
 
     # order of the data does not matter, and the input is not modified
     x = [30.0, 10.0, 50.0, 20.0, 40.0, 60.0]
@@ -143,7 +151,7 @@ end
     result = xtile(x, 3)
     @test result[sortperm(x)] == xtile(sort(x), 3)
     @test x == x_copy
-    @test result[2] == result[4] < result[1] == result[5] < result[3]   # {10,20} {30,40} {50,..}
+    @test result[2] == result[4] < result[1] == result[5] < result[3] == result[6]   # {10,20} {30,40} {50,60}
 
     # only ranks matter, not scale or element type
     for T in (Int32, Float32, Float64, Rational{Int})

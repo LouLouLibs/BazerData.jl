@@ -376,15 +376,19 @@ end
 # --------------------------------------------------------------------------------------------------
 
 """
-    xtile(data::Vector{T}, n_quantiles::Integer,
-                 weights::Union{Vector{Float64}, Nothing}=nothing)::Vector{Int} where T <: Real
+    xtile(data::AbstractVector, n_quantiles::Integer;
+        weights::Union{Weights{<:Real}, Nothing} = nothing)
 
 Create quantile groups using Julia's built-in weighted quantile functionality.
+
+Groups are numbered from 1 (lowest values) to `n_quantiles` (highest values), as in Stata.
+A value equal to a cutpoint goes in the lower group, so tied values always share a group and
+some groups can be empty. Strings are ranked alphabetically, and missing values stay missing.
 
 # Arguments
 - `data`: Values to group
 - `n_quantiles`: Number of groups
-- `weights`: Optional weights of weight type (StatasBase)
+- `weights`: Optional `StatsBase.Weights`, one per observation
 
 # Examples
 ```julia
@@ -392,6 +396,8 @@ sales = rand(10_000);
 a = xtile(sales, 10);
 b = xtile(sales, 10, weights=Weights(repeat([1], length(sales))) );
 @assert a == b
+
+xtile(1:4, 2)  # [1, 1, 2, 2]
 ```
 """
 function xtile(
@@ -410,7 +416,8 @@ function xtile(
         end
         cuts = quantile(collect(data), weights, probs)
 
-    return searchsortedlast.(Ref(cuts), data)
+    # the last cutpoint is the maximum; `min` guards against rounding in weighted quantiles
+    return min.(searchsortedfirst.(Ref(cuts), data), Int(n_quantiles))
 end
 
 # String version: use lexicographic rank, then delegate to numeric xtile

@@ -24,14 +24,14 @@ savefig(p1, "xtile_p1.svg"); nothing # hide
 ![](xtile_p1.svg)
 
 
-The quintiles split the distribution:
+The quintiles split the distribution into groups numbered from 1 to 5:
 ```@example hist
 x_tile = hcat(x, xtile(x, 5))
 p2 = histogram(x, bins=-4:0.1:4, alpha=0.25, color="grey", 
     label="", framestyle=:box); 
 [ histogram!(x_tile[ x_tile[:, 2] .== i , 1], bins=-4:0.1:4, 
              alpha=0.75, label="quantile bin $i") 
-  for i in 0:4 ];
+  for i in 1:5 ];
 savefig(p2, "xtile_p2.svg"); nothing # hide
 ```
 ![](xtile_p2.svg)
@@ -46,7 +46,7 @@ p3 = histogram(x, bins=-4:0.1:4, alpha=0.25, color="grey",
     label="", framestyle=:box); 
 [ histogram!(x_sorted[x_tile_weights.==i], bins=-4:0.1:4, 
              alpha=0.75, label="quantile bin $i") 
-  for i in 0:4 ];
+  for i in 1:5 ];
 savefig(p3, "xtile_p3.svg"); nothing # hide
 ```
 ![](xtile_p3.svg)
