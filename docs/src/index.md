@@ -33,9 +33,9 @@ This relies on the `DataFrames.jl` package and is useful to get a quick overview
 ```julia
 using DataFrames
 using BazerData
-using PalmerPenguins
+using CSV
 
-df = DataFrame(PalmerPenguins.load())
+df = CSV.read(joinpath(pkgdir(BazerData), "test", "data", "penguins.csv"), DataFrame)
 
 tabulate(df, :island)
 tabulate(df, [:island, :species])
@@ -51,27 +51,30 @@ I have not implemented all the features of the stata tabulate function, but I am
 
 ### xtile
 
-See the [doc](https://eloualiche.github.io/BazerData.jl/dev/man/xtile_guide) or the [tests](https://github.com/eloualiche/BazerData.jl/blob/main/test/UnitTests/xtile.jl) for examples.
+See the [doc](man/xtile_guide.md) or the [tests](https://github.com/LouLouLibs/BazerData.jl/blob/main/test/UnitTests/xtile.jl) for examples.
 ```julia
+using Random
+using StatsBase: Weights
+
 sales = rand(10_000);
 a = xtile(sales, 10);
 b = xtile(sales, 10, weights=Weights(repeat([1], length(sales))) );
 # works on strings
-cities = [randstr() for _ in 10]
+cities = [randstring() for _ in 1:10]
 xtile(cities, 10)
 ```
 
 
 ### Winsorize data
 
-See the doc for [examples](https://eloualiche.github.io/BazerData.jl/dev/man/winsorize_guide)
+See the doc for [examples](man/winsorize_guide.md)
 
 This is fairly standard and I offer options to specify probabilities or cutpoints; moreover you can replace the values that are winsorized with a missing, the cutpoints, or some specific values.
 There is a [`winsor`](https://juliastats.org/StatsBase.jl/stable/robust/#StatsBase.winsor) function in StatsBase.jl but I think it's a little less full-featured.
 
-See the doc for [examples](https://eloualiche.github.io/BazerData.jl/dev/man/winsorize_guide)
+See the doc for [examples](man/winsorize_guide.md)
 ```julia
-df = DataFrame(PalmerPenguins.load())
+df = CSV.read(joinpath(pkgdir(BazerData), "test", "data", "penguins.csv"), DataFrame)
 winsorize(df.flipper_length_mm, probs=(0.05, 0.95)) # skipmissing by default
 transform(df, :flipper_length_mm =>
     (x->winsorize(x, probs=(0.05, 0.95), replace_value=missing)), renamecols=false)
@@ -86,6 +89,8 @@ I use the function sparingly, so it has not been tested extensively.
 
 See the following example (or the test suite) for more information.
 ```julia
+using Dates
+
 df_panel = DataFrame(        # missing t=2 for id=1
     id = ["a","a", "b","b", "c","c","c", "d","d","d","d"],
     t  = [Date(1990, 1, 1), Date(1990, 4, 1), Date(1990, 8, 1), Date(1990, 9, 1),
@@ -123,6 +128,6 @@ tlag(x, t, n=Day(2)) # specify two-day lags
 
 
 See my other package 
-  - [BazerUtils.jl](https://github.com/eloualiche/BazerUtils.jl) which groups together data wrangling functions.
-  - [FinanceRoutines.jl](https://github.com/eloualiche/FinanceRoutines.jl) which is more focused and centered on working with financial data.
-  - [TigerFetch.jl](https://github.com/eloualiche/TigerFetch.jl) which simplifies downloading shape files from the Census.
+  - [BazerUtils.jl](https://github.com/LouLouLibs/BazerUtils.jl) which groups together data wrangling functions.
+  - [FinanceRoutines.jl](https://github.com/LouLouLibs/FinanceRoutines.jl) which is more focused and centered on working with financial data.
+  - [TigerFetch.jl](https://github.com/LouLouLibs/TigerFetch.jl) which simplifies downloading shape files from the Census.
