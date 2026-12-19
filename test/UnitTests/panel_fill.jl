@@ -126,8 +126,10 @@ end
     # should warn about non-unique observations
     err = @test_logs (:warn, r"non unique"i) caught(() -> panel_fill(df_dup, :id, :t, :v,
         gap=1, method=:backwards, uniquecheck=true, flag=true))
-    # BUG: the duplicate then fails inside `range`. Skipping the pair or a clear error are both fine.
-    @test_broken isnothing(err) || !contains(sprint(showerror, err), "step cannot be zero")
+    # ... and fill nothing between them
+    @test isnothing(err)
+    result = @test_logs (:warn, r"non unique"i) panel_fill(df_dup[[1, 2, 4], :], :id, :t, :v)
+    @test result == DataFrame(id = 1, t = [1, 2, 2], v = [10, 20, 99])
 end
 
 
@@ -239,60 +241,79 @@ end
 end
 
 
-@testset "panel_fill - known bugs" begin
+@testset "panel_fill - edge cases" begin
     one_id(t, v; kwargs...) = panel_fill(DataFrame(id = 1, t = t, v = v), :id, :t, :v; kwargs...)
 
-    # BUG: the last fill point is dropped when `gap` does not divide the spacing ...
-    @test_broken one_id([1, 4], [0.0, 3.0], gap=2).t == [1, 3, 4]
-    # ... and linear weights count rows instead of elapsed time
-    @test_broken same_panel(one_id([1, 6], [0.0, 5.0], gap=2, method=:linear),
+    # `gap` does not divide the spacing: the last point is kept ...
+    @test one_id([1, 4], [0.0, 3.0], gap=2).t == [1, 3, 4]
+    # ... and values depend on elapsed time, not on the number of rows
+    @test same_panel(one_id([1, 6], [0.0, 5.0], gap=2, method=:linear),
         DataFrame(id = 1, t = [1, 3, 5, 6], v = [0.0, 2.0, 4.0, 5.0]))
+    @test one_id([0, 7], [1, 2], gap=3, method=:nearest).v == [1, 1, 2, 2]
+    @test one_id([0, 4], [1, 2], gap=2, method=:nearest).v == [1, 2, 2]         # tie
+    @test one_id([1.0, 2.5], [0.0, 3.0], method=:linear).v ≈ [0.0, 2.0, 3.0]
+    @test nrow(one_id([1, 3], [0.0, 1.0], gap=5)) == 2
 
-    # BUG: errors when no id has two rows
+    # no id has two rows
     df_single = DataFrame(id = [1, 2], t = [1, 3], v = [1.0, 2.0])
-    @test_broken isequal(panel_fill(df_single, :id, :t, :v), df_single)
-    @test_broken panel_fill(df_single, :id, :t, :v, flag=true).flag == [:original, :original]
-    @test_broken isequal(one_id(Int[], Float64[]), DataFrame(id = Int[], t = Int[], v = Float64[]))
+    @test isequal(panel_fill(df_single, :id, :t, :v), df_single)
+    @test panel_fill(df_single, :id, :t, :v, flag=true).flag == [:original, :original]
+    @test isequal(one_id(Int[], Float64[]), DataFrame(id = Int[], t = Int[], v = Float64[]))
 
-    # BUG: distinct dates in the same period fail inside `range`, without the duplicate warning
+    # distinct dates in the same period count as duplicates
     df_round = DataFrame(id = 1, t = [Date(2020, 1, 5), Date(2020, 1, 20), Date(2020, 4, 1)], v = 1.0:3.0)
-    err = caught(() -> panel_fill(df_round, :id, :t, :v, gap=Month(1)))
-    @test_broken isnothing(err) || !contains(sprint(showerror, err), "step cannot be zero")
+    result = @test_logs((:warn, r"rounded"), (:warn, r"non unique"),
+        panel_fill(df_round, :id, :t, :v, gap=Month(1)))
+    @test result.t == [df_round.t[1:2]; Date(2020, 2, 1); Date(2020, 3, 1); df_round.t[3]]
+    @test result.v == [1.0, 2.0, 2.0, 2.0, 3.0]
+    @test result.t_rounded == [Date(2020, m, 1) for m in (1, 1, 2, 3, 4)]
 
-    # BUG: the in-place version leaves its argument sorted and with an extra column after an error
-    df = DataFrame(id = [1, 1], t = [3, 1], v = [30.0, 10.0])
+    # the in-place version leaves its argument alone after an error
+    df = DataFrame(id = [1, 1], t = [3, 1], v = ["c", "a"], flag = 1:2)
     df_before = copy(df)
-    @test_throws ErrorException panel_fill!(df, :id, :t, :v, method=:bad)
-    @test_broken isequal(df, df_before)
+    @test_throws r"not available" panel_fill!(df, :id, :t, :v, method=:bad)
+    @test_throws r"needs numbers" panel_fill!(df, :id, :t, :v, method=:linear)
+    @test_throws r"flag.*already exists" panel_fill!(df, :id, :t, :v, flag=true)
+    @test_throws r"must be positive" panel_fill!(df, :id, :t, :v, gap=0)
+    @test_throws r"must be positive" panel_fill!(df, :id, :t, :v, gap=-1)
+    @test_throws r"must be different" panel_fill!(df, :id, :t, [:v, :t])
+    @test isequal(df, df_before)
 
-    # BUG: existing columns named like the helper columns are overwritten or removed
-    df = DataFrame(id = 1, t = [1, 3], v = [1.0, 3.0], flag = ["keep", "me"])
-    result = try panel_fill(df, :id, :t, :v, flag=true) catch e; e end
-    @test_broken is_clear_error(result) || result.flag[[1, 3]] == ["keep", "me"]
-    df = DataFrame(id = 1, t = [1, 3], v = [1.0, 3.0], t_rounded = ["keep", "me"])
-    result = try panel_fill(df, :id, :t, :v) catch e; e end
-    @test_broken is_clear_error(result) || result.t_rounded[[1, 3]] == ["keep", "me"]
+    # existing columns are kept, or refused if a new column needs the name
+    df = DataFrame(id = 1, t = [1, 3], v = [1.0, 3.0], flag = ["keep", "me"], t_rounded = ["keep", "me"])
+    result = panel_fill(df, :id, :t, :v)
+    @test isequal(result.flag, ["keep", missing, "me"])
+    @test isequal(result.t_rounded, ["keep", missing, "me"])
+    df_round.t_rounded = 1:3
+    @test_throws r"t_rounded already exists" panel_fill(df_round, :id, :t, :v, gap=Month(1))
 
-    # BUG: carrying a value needs no arithmetic, but non-numeric values fail
-    @test_broken one_id([1, 3], ["A", "B"]).v == ["A", "A", "B"]
-    @test_broken one_id([1, 3], [Date(2020), Date(2021)], method=:forwards).v ==
+    # any type of value can be carried, without conversion
+    @test one_id([1, 3], ["A", "B"]).v == ["A", "A", "B"]
+    @test one_id([1, 3], [Date(2020), Date(2021)], method=:forwards).v ==
         [Date(2020), Date(2021), Date(2021)]
-    # BUG: integers go through Float64, which changes large observed values
-    @test_broken one_id([1, 2], [2^53 + 1, 2^53 + 3]).v == [2^53 + 1, 2^53 + 3]
+    @test one_id([1, 2], [2^53 + 1, 2^53 + 3]).v == [2^53 + 1, 2^53 + 3]
+    @test eltype(one_id([1, 3], [1, 2]).v) == Int
+    # missing values are carried, and interpolation from them is missing
+    @test isequal(one_id([1, 3, 5], [1, missing, 2]).v, [1, 1, missing, missing, 2])
+    @test isequal(one_id([1, 3, 5], [1, missing, 2], method=:linear).v, [1, missing, missing, missing, 2])
 
-    # BUG: a column that allows missing is rejected even when no date is missing
+    # time columns that allow missing; a missing time is an error
     dates = [Date(2020, 1, 1), Date(2020, 3, 1)]
-    @test_broken one_id(Vector{Union{Missing, Date}}(dates), [1.0, 3.0], gap=Month(1)).v == [1.0, 1.0, 3.0]
-    # BUG: date column with the default gap fails with a MethodError
-    @test_broken !(caught(() -> one_id(dates, [1.0, 3.0])) isa MethodError)
+    @test one_id(Vector{Union{Missing, Date}}(dates), [1.0, 3.0], gap=Month(1)).v == [1.0, 1.0, 3.0]
+    @test_throws r"time variable is missing" one_id([dates; missing], 1:3, gap=Month(1))
+    @test_throws r"time variable is missing" one_id([1, missing], 1:2)
+    # dates need a period
+    @test_throws r"do not match" one_id(dates, [1.0, 3.0])
 
-    # BUG: a negative gap is ignored; it should be refused
-    @test_broken is_clear_error(caught(() -> one_id([1, 3], [1.0, 3.0], gap=-1)))
+    # small and unsigned integer times
+    @test nrow(one_id(Int8[-100, 100], [0.0, 1.0])) == 201
+    @test one_id(Int8[-100, 100], [0.0, 1.0], gap=50, method=:linear).v ≈ 0:0.25:1
+    result = one_id(UInt8[250, 255], [0.0, 1.0], gap=2)
+    @test result.t == [250, 252, 254, 255]
+    @test eltype(result.t) == UInt8
 
-    # BUG: the time difference overflows for small integer types
-    @test_broken nrow(one_id(Int8[-100, 100], [0.0, 1.0])) == 201
-
-    # BUG: documented as taking an AbstractDataFrame, but views are refused
+    # views
     df = DataFrame(id = 1, t = [1, 3], v = [1.0, 3.0])
-    @test_broken panel_fill(view(df, :, :), :id, :t, :v).v == [1.0, 1.0, 3.0]
+    @test panel_fill(view(df, :, :), :id, :t, :v).v == [1.0, 1.0, 3.0]
+    @test nrow(df) == 2
 end
