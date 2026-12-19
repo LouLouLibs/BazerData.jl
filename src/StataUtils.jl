@@ -118,8 +118,9 @@ function _tabulate_compute(df, cols, group_type, reorder_cols)
 
     # grouping columns, in the order of `cols`
     new_cols = [g == :type ? Symbol(c, "_typeof") : c for (c, g) in zip(cols, group_types)]
-    df_groups = select(df, [g == :type ? (c => ByRow(typeof) => n) : (c => n)
-                            for (c, g, n) in zip(cols, group_types, new_cols)])
+    df_groups = all(==(:value), group_types) ? df :
+        select(df, [g == :type ? (c => ByRow(typeof) => n) : (c => n)
+                    for (c, g, n) in zip(cols, group_types, new_cols)], copycols=false)
 
     # a statistic gets a suffix if a grouping column already has its name
     stats = map((freq=:freq, pct=:pct, cum=:cum, freq_hist=:freq_hist)) do name
@@ -131,7 +132,7 @@ function _tabulate_compute(df, cols, group_type, reorder_cols)
     df_out = combine(groupby(df_groups, new_cols), nrow => stats.freq, proprow => stats.pct)
 
     if reorder_cols
-        cols_sortable = filter(c -> _is_sortable(eltype(df_out[!, c])), new_cols)
+        cols_sortable = filter(c -> _is_sortable(df_out[!, c]), new_cols)
         if !isempty(cols_sortable)
             sort!(df_out, cols_sortable)  # order before we build cumulative
         end
@@ -143,9 +144,17 @@ function _tabulate_compute(df, cols, group_type, reorder_cols)
 end
 
 # Missing values sort last, so only the type of the other values matters
-function _is_sortable(T)
-    K = nonmissingtype(T)
-    return K === Union{} || hasmethod(isless, Tuple{K, K})
+function _is_sortable(x)
+    K = nonmissingtype(eltype(x))
+    K === Union{} && return true
+    hasmethod(isless, Tuple{K, K}) || return false
+    try
+        sort(x)     # values inside a container, e.g. a tuple, may still not compare
+        return true
+    catch e
+        e isa MethodError || rethrow()
+        return false
+    end
 end
 
 
@@ -222,10 +231,11 @@ function _tabulate_render_wide(df_out, new_cols, stats, N_COLS, format_stat, out
     format_stat ∈ (:freq, :pct) || error("format_stat must be :freq or :pct, got :$format_stat")
     N_GROUP_COLS = N_COLS - 1
 
-    # prefixes keep the row variables apart from columns named after values
+    # temporary names keep the row variables apart from columns named after values
     row_cols = string.(new_cols[1:N_GROUP_COLS])
-    df_out = rename(df_out, new_cols[1:N_GROUP_COLS] .=> "r:" .* row_cols)
-    df_out = unstack(df_out, "r:" .* row_cols, new_cols[N_COLS], stats[format_stat],
+    row_names = ["r:$i" for i in 1:N_GROUP_COLS]
+    df_out = rename(select(df_out, new_cols, stats[format_stat]), [row_names; "key"; "stat"])
+    df_out = unstack(df_out, row_names, "key", "stat",
         allowmissing=true, renamecols=(v -> "v:$v"))
     value_cols = chop.(names(df_out)[N_COLS:end], head=2, tail=0)
     column_labels = [row_cols; value_cols]

@@ -364,6 +364,16 @@ end
     @test table_cells(tabulate(df, [:x, :y], format_tbl=:wide, out=:string))[1][1:3] == ["-", "x", "-"]
     @test names(tabulate_df(df, [:x, :y], format_tbl=:wide, format_stat=:pct)) == ["x", "x_1", "-"]
 
+    @test nrow(tabulate_df(DataFrame("x" => [1, 2], "r:x" => [1, 2]), [:x, Symbol("r:x")],
+                           format_tbl=:wide)) == 3
+
+    # no column: one group with every row
+    @test tabulate_df(DataFrame(x = [1, 2]), Symbol[]).freq == [2]
+    # values that cannot be compared stay in order of appearance, next to others that are sorted
+    df = DataFrame(x = [("b",), (1,), missing], y = ["u", "u", "t"])
+    @test isequal(tabulate_df(df, :x).x, df.x)
+    @test isequal(tabulate_df(df, [:x, :y]).y, ["t", "u", "u"])
+
     # text columns are sorted when they have missing values, like numbers
     @test isequal(tabulate_df(DataFrame(x = ["c", "a", missing, "b"]), :x).x, ["a", "b", "c", missing])
     @test isequal(tabulate_df(DataFrame(x = [missing, missing]), :x).freq, [2])
