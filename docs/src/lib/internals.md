@@ -1,6 +1,6 @@
-# Package Internals
+# Internals
 
-## `BazerData` Module
+Not part of the public interface; these can change at any time.
 
 ```@autodocs
 Modules = [BazerData]

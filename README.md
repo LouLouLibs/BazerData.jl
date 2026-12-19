@@ -5,7 +5,7 @@
 
 [![CI](https://github.com/LouLouLibs/BazerData.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/LouLouLibs/BazerData.jl/actions/workflows/CI.yml)
 [![codecov](https://codecov.io/gh/LouLouLibs/BazerData.jl/graph/badge.svg?token=AQR1GHLLHG)](https://codecov.io/gh/LouLouLibs/BazerData.jl)
-[![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://louloulibs.github.io/BazerData.jl/dev/)
+[![Docs](https://img.shields.io/badge/docs-stable-blue.svg)](https://louloulibs.github.io/BazerData.jl/stable/)
 [![Julia 1.10+](https://img.shields.io/badge/Julia-1.10+-9558B2?logo=julia&logoColor=white)](https://julialang.org)
 [![Lifecycle: Experimental](https://img.shields.io/badge/Lifecycle-Experimental-339999)](https://github.com/LouLouLibs/BazerData.jl)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -16,7 +16,7 @@
 
 ***
 
-[**tabulate**](#tabulate) · [**xtile**](#xtile) · [**winsorize**](#winsorize) · [**panel_fill**](#panel_fill) · [**tlag / tlead**](#tlag-and-tlead) · [**Install**](#installation) · [**Docs**](https://louloulibs.github.io/BazerData.jl/dev/)
+[**tabulate**](#tabulate) · [**xtile**](#xtile) · [**winsorize**](#winsorize) · [**panel_fill**](#panel_fill) · [**tlag / tlead**](#tlag-and-tlead) · [**Install**](#installation) · [**Docs**](https://louloulibs.github.io/BazerData.jl/stable/)
 
 ***
 
@@ -84,7 +84,7 @@ using StatsBase: Weights
 xtile(df.body_mass_g, 10, weights=Weights(rand(nrow(df))))
 ```
 
-More in the [xtile guide](https://louloulibs.github.io/BazerData.jl/dev/man/xtile_guide).
+More in the [xtile guide](https://louloulibs.github.io/BazerData.jl/stable/man/xtile_guide).
 
 ### winsorize
 
@@ -98,7 +98,7 @@ winsorize([1, 2, 3, 4, 100], probs=(0, 0.75), replace_value=missing)
 # [1, 2, 3, 4, missing]
 ```
 
-More in the [winsorize guide](https://louloulibs.github.io/BazerData.jl/dev/man/winsorize_guide).
+More in the [winsorize guide](https://louloulibs.github.io/BazerData.jl/stable/man/winsorize_guide).
 
 ### panel_fill
 
