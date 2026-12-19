@@ -42,7 +42,7 @@ Pkg.add(url="https://github.com/LouLouLibs/BazerData.jl", rev="main")
 
 ## Usage
 
-The examples use the [Palmer penguins](test/data/README.md), which come with the package:
+The examples use the [Palmer penguins](test/data/README.md), which come with the package, and need three other packages: `Pkg.add(["CSV", "DataFrames", "StatsBase"])`.
 
 ```julia
 using BazerData, DataFrames, Dates, CSV
