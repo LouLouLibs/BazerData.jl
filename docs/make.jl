@@ -20,16 +20,16 @@ makedocs(
     version = "",
     pages=[
         "Home" => "index.md",
-        "Manual" => [
-            "man/xtile_guide.md",
-            "man/winsorize_guide.md"
-        ],
-        "Demos" => [
-            "demo/stata_utils.md",
+        "Coming from Stata" => "man/stata.md",
+        "Guides" => [
+            "Tabulate" => "man/tabulate_guide.md",
+            "Quantile groups" => "man/xtile_guide.md",
+            "Winsorize" => "man/winsorize_guide.md",
+            "Panel data" => "man/panel_guide.md",
         ],
         "Library" => [
-            "lib/public.md",
-            "lib/internals.md"
+            "Reference" => "lib/public.md",
+            "Internals" => "lib/internals.md",
         ]
     ],
 )

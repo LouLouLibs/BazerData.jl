@@ -1,58 +1,69 @@
-# Xtile
+# Quantile groups
 
-The function `xtile` tries to emulate stata [xtile](https://www.stata.com/manuals/dpctile.pdf) function.
+[`xtile`](@ref) splits values into groups of about the same size, like Stata's [xtile](https://www.stata.com/manuals/dpctile.pdf). Groups are numbered from 1, for the lowest values, to `n`.
 
-There is a [`BinScatter.jl`](https://github.com/matthieugomez/Binscatters.jl) package which already implements these features.
-
-
-```@setup hist
-using Plots, Random, StatsBase, BazerData
-gr(); theme(:wong2); Plots.default(display_type=:inline, size=(1250,750), thickness_scaling=1)
+```@setup xtile
+using Plots, Random
+gr(); theme(:wong2); Plots.default(display_type=:inline, size=(900, 450), framestyle=:box)
 ```
 
-
-## Basic usage
-
-Start with a simple distribution to visualize the effect of *winsorizing*
-```@example hist
-Random.seed!(3); x = randn(10_000);
-p1 = histogram(x, 
-    bins=-4:0.1:4, alpha=0.25, color="grey", label="",
-    framestyle=:box, size=(1250,750))
-savefig(p1, "xtile_p1.svg"); nothing # hide
+```@example xtile
+using BazerData
+xtile([3, 1, 4, 1, 5, 9, 2, 6], 4)
 ```
-![](xtile_p1.svg)
 
+Quintiles of a normal distribution:
 
-The quintiles split the distribution into groups numbered from 1 to 5:
-```@example hist
-x_tile = hcat(x, xtile(x, 5))
-p2 = histogram(x, bins=-4:0.1:4, alpha=0.25, color="grey", 
-    label="", framestyle=:box); 
-[ histogram!(x_tile[ x_tile[:, 2] .== i , 1], bins=-4:0.1:4, 
-             alpha=0.75, label="quantile bin $i") 
-  for i in 1:5 ];
-savefig(p2, "xtile_p2.svg"); nothing # hide
+```@example xtile
+Random.seed!(3) # hide
+x = randn(10_000)
+q = xtile(x, 5)
+p = histogram(; xlabel="x", legend=:topright) # hide
+for i in 1:5 # hide
+    histogram!(p, x[q .== i], bins=-4:0.1:4, linewidth=0.3, label="group $i") # hide
+end # hide
+savefig(p, "xtile_quintiles.svg"); nothing # hide
 ```
-![](xtile_p2.svg)
+![Histogram of x, coloured by quintile](xtile_quintiles.svg)
 
+## Ties and missing values
 
-It is possible to include weights
-```@example hist
-x_sorted = sort(x)
-x_tile_weights = xtile(x_sorted, 5, 
-                       weights=Weights([ log(i)/i for i in 1:length(x)]) ) 
-p3 = histogram(x, bins=-4:0.1:4, alpha=0.25, color="grey", 
-    label="", framestyle=:box); 
-[ histogram!(x_sorted[x_tile_weights.==i], bins=-4:0.1:4, 
-             alpha=0.75, label="quantile bin $i") 
-  for i in 1:5 ];
-savefig(p3, "xtile_p3.svg"); nothing # hide
+Equal values are always in the same group, so groups can have different sizes, and some can be empty. A value equal to a cutpoint goes in the lower group.
+
+```@example xtile
+xtile([1, 2, 2, 2, 2, 3], 3)
 ```
-![](xtile_p3.svg)
 
+Missing values stay missing and do not count:
 
+```@example xtile
+xtile([1, missing, 2, 3, 4], 2)
+```
 
+## Weights
 
+With [weights](https://juliastats.org/StatsBase.jl/stable/weights/) from StatsBase, groups have about the same total weight instead of the same number of observations. Here the largest value weighs as much as the three others:
 
+```@example xtile
+using StatsBase: Weights
+xtile([1, 2, 3, 4], 2, weights=Weights([1, 1, 1, 3]))
+```
 
+## Within groups
+
+```@example xtile
+using CSV, DataFrames
+df = CSV.read(joinpath(pkgdir(BazerData), "test", "data", "penguins.csv"), DataFrame)
+transform!(groupby(df, :species), :body_mass_g => (x -> xtile(x, 4)) => :quartile)
+tabulate(df, [:species, :quartile], format_tbl=:wide)
+```
+
+## Text
+
+Strings are ranked alphabetically:
+
+```@example xtile
+xtile(["delta", "alpha", "charlie", "bravo"], 2)
+```
+
+See [Coming from Stata](stata.md) for how the cutpoints differ from Stata's.

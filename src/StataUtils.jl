@@ -16,8 +16,9 @@
 
 # ------------------------------------------------------------------------------------------
 """
-    tabulate(df::AbstractDataFrame, cols::Union{Symbol, Array{Symbol}};
-        reorder_cols=true, out::Symbol=:stdout)
+    tabulate(df::AbstractDataFrame, cols::Union{Symbol, Vector{Symbol}};
+        group_type=:value, reorder_cols=true, format_tbl=:long, format_stat=:freq,
+        skip_stat=nothing, out=:stdout)
 
 Frequency tabulation inspired by Stata's `tabulate` command.
 Forked from TexTables.jl and inspired by https://github.com/matthieugomez/statar
@@ -30,12 +31,12 @@ Forked from TexTables.jl and inspired by https://github.com/matthieugomez/statar
     - `:type`: Group by the type of values in the column
     - `Vector{Symbol}`: Vector combining `:value` and `:type` for different columns
 - `reorder_cols::Bool=true`  Whether to sort the output by sortable columns
-- `format_tbl::Symbol=:long` How to present the results long or wide (stata twoway)
-- `format_stat::Symbol=:freq`  Which statistics to present for format :freq or :pct
-- `skip_stat::Union{Nothing, Symbol, Vector{Symbol}}=nothing`  do not print out all statistics (only for string)
+- `format_tbl::Symbol=:long` `:long` for one row per combination, `:wide` to spread the last column (Stata's two-way table)
+- `format_stat::Symbol=:freq`  Statistic in a wide table, `:freq` or `:pct`
+- `skip_stat::Union{Nothing, Symbol, Vector{Symbol}}=nothing`  Statistics to leave out, among `:freq`, `:pct`, `:cum` and `:freq_hist`; only for long tables with `out=:string`
 - `out::Symbol=:stdout`  Output format:
     - `:stdout`  Print formatted table to standard output (returns nothing)
-    - `:df`  Return the result as a DataFrame
+    - `:df`  Print the table and return the result as a DataFrame
     - `:string` Return the formatted table as a string
 
 # Returns
@@ -46,7 +47,7 @@ Forked from TexTables.jl and inspired by https://github.com/matthieugomez/statar
 # Output Format
 The resulting table contains the following columns:
 - Specified grouping columns (from `cols`)
-- `freq`: Frequency count
+- `freq`: Frequency count; missing values are counted like any other value
 - `pct`: Percentage of total
 - `cum`: Cumulative percentage
 - `freq_hist`: Histogram of the frequencies
@@ -54,21 +55,27 @@ The resulting table contains the following columns:
 If a grouping column already has one of these names, the statistic is called `freq_1`, etc.
 
 # Examples
-See the README for more examples
-```julia
-# Simple frequency table for one column
-tabulate(df, :country)
+```jldoctest
+julia> using DataFrames
 
-## Group by value type
-tabulate(df, :age, group_type=:type)
+julia> df = DataFrame(x = ["b", "a", "b", "b"], y = [1, 1, 1, missing]);
 
-# Multiple columns with mixed grouping
-tabulate(df, [:country, :age], group_type=[:value, :type])
+julia> tabulate(df, :x)
+ x │ Freq.  Percent  Cum           Hist.
+───┼───────────────────────────────────────────────
+ a │   1     25.0    25   ████████
+ b │   3     75.0    100  ███████████████████████▉
 
-# Return as DataFrame instead of printing
-result_df = tabulate(df, :country, out=:df)
+julia> tabulate(df, [:x, :y], out=:df).freq == [1, 2, 1]
+ x  y       │ Freq.  Percent  Cum           Hist.
+────────────┼───────────────────────────────────────────────
+ a  1       │   1     25.0    25   ████████████
+ b  1       │   2     50.0    75   ███████████████████████▉
+ b  missing │   1     25.0    100  ████████████
+true
 ```
 
+See also the [guide](@ref Tabulate).
 """
 function tabulate(
     df::AbstractDataFrame, cols::Union{Symbol, Vector{Symbol}};
@@ -405,13 +412,14 @@ some groups can be empty. Strings are ranked alphabetically, and missing values 
 - `weights`: Optional `StatsBase.Weights`, one per observation
 
 # Examples
-```julia
-sales = rand(10_000);
-a = xtile(sales, 10);
-b = xtile(sales, 10, weights=Weights(repeat([1], length(sales))) );
-@assert a == b
+```jldoctest
+julia> using StatsBase: Weights
 
-xtile(1:4, 2)  # [1, 1, 2, 2]
+julia> xtile([10, 40, 20, 30], 2) |> print
+[1, 2, 1, 2]
+
+julia> xtile([10, 40, 20, 30], 2, weights=Weights([1, 5, 1, 1])) |> print
+[1, 2, 1, 1]
 ```
 """
 function xtile(

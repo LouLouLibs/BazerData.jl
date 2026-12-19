@@ -1,8 +1,28 @@
-# Public Interface
+# Reference
 
-## `BazerData` Module
+```@index
+Pages = ["public.md"]
+```
 
-```@autodocs
-Modules = [BazerData]
-Private = false
+## Tables
+
+```@docs
+tabulate
+```
+
+## Quantile groups and outliers
+
+```@docs
+xtile
+winsorize
+```
+
+## Panels
+
+```@docs
+panel_fill
+panel_fill!
+tlag
+tlead
+tshift
 ```

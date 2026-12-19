@@ -138,6 +138,7 @@ backward in time by a specified amount `n`.
   or `missing` if no corresponding past value exists
 
 # Notes
+- In a panel, use it within each id: `transform(groupby(df, :id), [:x, :t] => tlag => :new)`
 - Time vectors must be strictly sorted (ascending order)
 - The time gap `n` must be positive
 - For `Date` types, no type checking is performed on `n`
@@ -205,6 +206,7 @@ forward in time by a specified amount `n`.
   or `missing` if no corresponding future value exists
 
 # Notes
+- In a panel, use it within each id: `transform(groupby(df, :id), [:x, :t] => tlead => :new)`
 - Time vectors must be strictly sorted (ascending order)
 - The time gap `n` must be positive
 - For `Date` types, no type checking is performed on `n`
