@@ -13,7 +13,7 @@ Based on Matthieu Gomez's winsorize function in the `statar` R package.
 # Keywords
 - `probs::Union{Tuple{Real, Real}, Nothing}`: Probability bounds for cutpoints (e.g., `(0.05, 0.95)`)
 - `cutpoints::Union{Tuple{Real, Real}, Nothing}`: Explicit cutpoints for outlier thresholds.
-    Default is `(median - IQR*(q75-q25), median + IQR*(q75-q25))`
+    Default is `(median - IQR*(q75-q25), median + IQR*(q75-q25))`. Bounds can be in either order
 - `replace_value`: Values to replace outliers with. Default: cutpoint values.
     Can be a tuple `(lo, hi)`, `missing`, or `(missing, missing)`
 - `IQR::Real=3`: Multiplier from the median for the interquartile range when inferring cutpoints
@@ -34,6 +34,7 @@ function winsorize(x::AbstractVector{T};
     ) where T
 
     isempty(x) && error("input vector is empty")
+    IQR >= 0 || error("IQR must be positive or zero, got $IQR")
 
     # Quantile can copy a dense numeric vector at its known length.
     # Collecting skipmissing instead grows a temporary vector incrementally.
@@ -56,6 +57,9 @@ function winsorize(x::AbstractVector{T};
         verbose && @info "Inferred cutpoints are ... $cutpoints (using interquartile range x $IQR from median)"
     end
 
+    # accept bounds in either order
+    coalesce(cutpoints[1] > cutpoints[2], false) && (cutpoints = reverse(cutpoints))
+
     if isnothing(replace_value) # default to  cutpoints
         replace_value = (minimum(cutpoints), maximum(cutpoints))
         replace_value = convert.(Union{T, eltype(replace_value)}, replace_value)
@@ -64,7 +68,7 @@ function winsorize(x::AbstractVector{T};
     end
 
     if any(ismissing.(replace_value))
-        y = Vector{Union{T, Missing}}(x)  # Make a copy of x that can also store missing values
+        y = Vector{Union{T, eltype(replace_value), Missing}}(x)  # Make a copy of x that can also store missing values
     else
         y = Vector{Union{T, eltype(replace_value)}}(x)
     end

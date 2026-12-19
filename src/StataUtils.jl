@@ -406,18 +406,26 @@ function xtile(
     weights::Union{Weights{<:Real}, Nothing} = nothing
 )::Vector{Int} where T <: Real
 
-        N = length(data)
-        n_quantiles < 1 && error("n_quantiles must be >= 1")
-        n_quantiles > N && (@warn "More quantiles than data")
+    N = length(data)
+    _check_xtile_args(N, n_quantiles, weights)
+    n_groups = Int(n_quantiles)
+    n_groups > N && (@warn "More quantiles than data")
 
-        probs = range(0, 1, length=n_quantiles + 1)[2:end]
-        if weights === nothing
-            weights = UnitWeights{T}(N)
-        end
-        cuts = quantile(collect(data), weights, probs)
+    probs = range(0, 1, length=n_groups + 1)[2:end]
+    if weights === nothing
+        weights = UnitWeights{T}(N)
+    end
+
+    # cutpoints are floating point numbers: count large integers from the smallest one, so that
+    # neighbouring values stay distinct
+    values = collect(data)
+    if T <: Integer && N > 0 && maximum(x -> abs(float(x)), values) >= maxintfloat(Float64)
+        values = Float64.(widen.(values) .- widen(minimum(values)))
+    end
+    cuts = quantile(values, weights, probs)
 
     # the last cutpoint is the maximum; `min` guards against rounding in weighted quantiles
-    return min.(searchsortedfirst.(Ref(cuts), data), Int(n_quantiles))
+    return min.(searchsortedfirst.(Ref(cuts), values), n_groups)
 end
 
 # String version: use lexicographic rank, then delegate to numeric xtile
@@ -434,6 +442,13 @@ function xtile(
     return xtile(ranks, n_quantiles; weights=weights)
 end
 
+function _check_xtile_args(N, n_quantiles, weights)
+    n_quantiles < 1 && error("n_quantiles must be >= 1")
+    weights !== nothing && length(weights) != N &&
+        throw(ArgumentError("weights and data must have the same length, got $(length(weights)) and $N"))
+    return nothing
+end
+
 # Dealing with missing and Numbers
 function xtile(
     data::AbstractVector{T},
@@ -441,8 +456,7 @@ function xtile(
     weights::Union{Weights{<:Real}, Nothing} = nothing
 )::Vector{Union{Int, Missing}} where {T <: Union{Missing, AbstractString, Number}}
 
-    # Determine the non-missing type
-    non_missing_type = Base.nonmissingtype(T)
+    _check_xtile_args(length(data), n_quantiles, weights)
 
     # Identify valid (non-missing) data
     data_notmissing_idx = findall(!ismissing, data)
@@ -451,8 +465,11 @@ function xtile(
         return fill(missing, length(data))
     end
 
-    # Use @view to avoid unnecessary allocations but convert explicitly to non-missing type
-    valid_data = convert(Vector{non_missing_type}, @view data[data_notmissing_idx])
+    # Find a type common to the values, e.g. Float64 for a Vector{Number} with 1 and 2.0
+    valid_type = mapreduce(i -> typeof(data[i]), promote_type, data_notmissing_idx)
+    valid_type <: Union{Real, AbstractString} ||
+        error("xtile needs real numbers or strings, got values of type $valid_type")
+    valid_data = convert(Vector{valid_type}, @view data[data_notmissing_idx])
     valid_weights = weights === nothing ? nothing : Weights(@view weights[data_notmissing_idx])
 
     # Compute quantile groups on valid data

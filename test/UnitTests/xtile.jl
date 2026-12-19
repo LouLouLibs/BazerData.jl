@@ -225,30 +225,25 @@ end
 end
 
 
-@testset "xtile - known bugs" begin
-    # BUG: the length of the weights is not checked when the data has missing values
-    @test_broken is_clear_error(caught(() ->
-        xtile([1.0, missing, 3.0], 2, weights=Weights([1, 1, 1, 50]))))
-    @test_broken is_clear_error(caught(() ->
-        xtile([1, 2, missing], 2, weights=Weights([1, 1]))))
-    # BUG: the number of groups is not checked when every value is missing
-    @test_broken is_clear_error(caught(() -> xtile([missing, missing], 0)))
-    # BUG: unsigned number of groups
-    @test_broken xtile([1, 2, 3], UInt(2)) == xtile([1, 2, 3], 2)
-    # BUG: cutpoints are Float64, so adding a constant to large integers changes the groups
-    @test_broken xtile([2^53, 2^53 + 1, 2^53 + 2], 2) == xtile([0, 1, 2], 2)
-
-    # BUG: these element types recurse until the stack overflows. Supporting or refusing them are
-    # both fine. Runs in a separate process because an overflow can corrupt this one.
-    for data in ("Number[1, 2.0, 3]", "[1 + 2im, 3im]", "Union{Int, String}[1, \"a\"]")
-        code = """
-            using BazerData
-            exit(try xtile($data, 2); 0 catch e; e isa StackOverflowError ? 42 : 0 end)
-            """
-        cmd = `$(Base.julia_cmd()) --code-coverage=none --startup-file=no
-               --project=$(Base.active_project()) -e $code`
-        status = run(pipeline(ignorestatus(cmd), stdout=devnull, stderr=devnull)).exitcode
-        @test status in (0, 42)     # anything else means the check itself did not run
-        @test_broken status == 0
+@testset "xtile - edge cases" begin
+    # arguments are checked when the data has missing values too
+    for weights in (Weights([1, 1, 1, 50]), Weights([1, 1]))
+        @test_throws r"same length" xtile([1.0, missing, 3.0], 2, weights=weights)
+        @test_throws r"same length" xtile([1.0, 2.0, 3.0], 2, weights=weights)
     end
+    @test_throws r"n_quantiles must be >= 1" xtile([missing, missing], 0)
+    @test xtile([1, 2, 3], UInt(2)) == xtile([1, 2, 3], 2)
+
+    # adding a constant to large integers does not change the groups
+    for lo in (2^53, -2^53 - 2, typemax(Int) - 2, typemin(Int), big(2)^80)
+        @test xtile(lo .+ [0, 1, 2], 2) == xtile([0, 1, 2], 2)
+    end
+    @test xtile([typemin(Int), 0, typemax(Int)], 3) == [1, 2, 3]
+    @test isequal(xtile([2^53, missing, 2^53 + 1, 2^53 + 2], 2), [1, missing, 1, 2])
+
+    # abstract element types work if the values are numbers or strings
+    @test xtile(Number[1, 2.0, 3], 2) == xtile([1, 2, 3], 2)
+    @test isequal(xtile(Union{Missing, Number}[1, missing, 2.0], 2), [1, missing, 2])
+    @test_throws r"real numbers or strings" xtile([1 + 2im, 3im], 2)
+    @test_throws r"real numbers or strings" xtile(Union{Int, String}[1, "a"], 2)
 end

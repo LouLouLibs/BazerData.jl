@@ -6,11 +6,16 @@
 # --------------------------------------------------------------------------------------------------
 # Shared validation for tlag/tlead
 function _validate_tshift_args(x, t_vec; n=nothing, checksorted=true, verbose=false)
+    Base.require_one_based_indexing(x, t_vec)
+    N = length(t_vec)
+    (length(x) != N) && error("value and time vector have different lengths!")
+    N == 0 && return n, N
+
     if isnothing(n)
         n = oneunit(t_vec[1] - t_vec[1])
         verbose && ((t_vec[1] isa Date) ? (@info "Default date gap inferred ... $n") :
             (@info "Default gap inferred ... $n"))
-    elseif eltype(t_vec) == Date
+    elseif nonmissingtype(eltype(t_vec)) == Date
         verbose && @info "No checks on increment argument n for type Date ... "
     else
         !(n isa typeof(t_vec[1]-t_vec[1])) &&
@@ -20,18 +25,18 @@ function _validate_tshift_args(x, t_vec; n=nothing, checksorted=true, verbose=fa
     checksorted && !issorted(t_vec; lt = (<=)) && error("time vector not sorted (order is strict)!")
     !(n > zero(n)) && error("shift value has to be positive!")
 
-    N = length(t_vec)
-    (length(x) != N) && error("value and time vector have different lengths!")
-
     return n, N
 end
 
 
 # Linear scan on native types (integers — already fast)
+# The target can wrap around (unsigned or small integers) or be rounded back to the same time
+# (large floats). It is then on the wrong side of `t_vec[i]`, and no observation matches.
 function _scan_lag!(x_shift, x, t_vec, n, N)
     j = 0
     @inbounds for i in 1:N
         target = t_vec[i] - n
+        target < t_vec[i] || continue
         while j < N && t_vec[j + 1] <= target
             j += 1
         end
@@ -46,6 +51,7 @@ function _scan_lead!(x_shift, x, t_vec, n, N)
     j = 0
     @inbounds for i in 1:N
         target = t_vec[i] + n
+        target > t_vec[i] || continue
         if target > t_vec[N]
             break
         end
@@ -157,9 +163,8 @@ function tlag(x, t_vec;
     verbose = false,
     )
 
-    isempty(t_vec) && return Array{Union{Missing, eltype(x)}}(missing, 0)
-
     n, N = _validate_tshift_args(x, t_vec; n=n, checksorted=checksorted, verbose=verbose)
+    N == 0 && return Array{Union{Missing, eltype(x)}}(missing, 0)
 
     x_shift = Array{Union{Missing, eltype(x)}}(missing, N)
 
@@ -225,9 +230,8 @@ function tlead(x, t_vec;
     verbose = false,
     )
 
-    isempty(t_vec) && return Array{Union{Missing, eltype(x)}}(missing, 0)
-
     n, N = _validate_tshift_args(x, t_vec; n=n, checksorted=checksorted, verbose=verbose)
+    N == 0 && return Array{Union{Missing, eltype(x)}}(missing, 0)
 
     x_shift = Array{Union{Missing, eltype(x)}}(missing, N)
 
@@ -290,7 +294,7 @@ function tshift(x, t_vec; n=nothing, kwargs...)
 
     if isnothing(n)
         @warn "shift not specified ... defaulting to lag"
-        n = oneunit(t_vec[1] - t_vec[1])
+        return tlag(x, t_vec; kwargs...)
     end
 
     if n > zero(n)
