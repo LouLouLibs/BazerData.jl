@@ -141,6 +141,10 @@ transform(groupby(panel, :firm),
 
 `tshift` does both: positive `n` lags, negative `n` leads.
 
+## Coding agents
+
+[`skills/bazerdata`](skills/bazerdata/SKILL.md) is an [Agent Skill](https://agentskills.io) for this package. Copy that folder to where your agent looks for skills, for example `~/.claude/skills/`.
+
 ## Credits
 
 `tabulate` is forked from [TexTables.jl](https://github.com/jacobadenbaum/TexTables.jl) and inspired by [statar](https://github.com/matthieugomez/statar), as is `winsorize`. The time shifts are largely copied from [PanelShift.jl](https://github.com/FuZhiyu/PanelShift.jl) by @FuZhiyu.
