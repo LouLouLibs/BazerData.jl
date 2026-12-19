@@ -1,137 +1,158 @@
-# BazerData
+<div align="center">
 
-[![CI](https://github.com/louloulibs/BazerData.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/louloulibs/BazerData.jl/actions/workflows/CI.yml)
-[![Lifecycle:Experimental](https://img.shields.io/badge/Lifecycle-Experimental-339999)](https://github.com/louloulibs/BazerData.jl/actions/workflows/CI.yml)
+<h1>BazerData.jl</h1>
+<h3>Stata-style tools for DataFrames in Julia: tabulate, quantile groups, winsorize, and panels with gaps</h3>
+
+[![CI](https://github.com/LouLouLibs/BazerData.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/LouLouLibs/BazerData.jl/actions/workflows/CI.yml)
 [![codecov](https://codecov.io/gh/LouLouLibs/BazerData.jl/graph/badge.svg?token=AQR1GHLLHG)](https://codecov.io/gh/LouLouLibs/BazerData.jl)
+[![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://louloulibs.github.io/BazerData.jl/dev/)
+[![Julia 1.10+](https://img.shields.io/badge/Julia-1.10+-9558B2?logo=julia&logoColor=white)](https://julialang.org)
+[![Lifecycle: Experimental](https://img.shields.io/badge/Lifecycle-Experimental-339999)](https://github.com/LouLouLibs/BazerData.jl)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-`BazerData.jl` is a placeholder package for some functions that I use in julia frequently.
+<img src="docs/images/tabulate.svg" alt="tabulate(df, [:island, :species]) prints counts, percentages and a histogram for the Palmer penguins" width="85%" />
 
-So far the package provides a five functions
+</div>
 
-  1. tabulate some data ([`tabulate`](#tabulate-data))
-  2. create category based on quantile ([`xtile`](#xtile))
-  3. winsorize some data ([`winsorize`](#winsorize-data))
-  4. fill unbalanced panel data ([`panel_fill`](#filling-an-unbalanced-panel))
-  5. lead and lag functions ([`tlead|tlag`](#leads-and-lags))
+***
 
-Note that as the package grow in different directions, dependencies might become overwhelming.
-The readme serves as documentation; there might be more examples inside of the test folder.
+[**tabulate**](#tabulate) · [**xtile**](#xtile) · [**winsorize**](#winsorize) · [**panel_fill**](#panel_fill) · [**tlag / tlead**](#tlag-and-tlead) · [**Install**](#installation) · [**Docs**](https://louloulibs.github.io/BazerData.jl/dev/)
+
+***
+
+| Function | What it does | In Stata |
+|---|---|---|
+| [`tabulate`](#tabulate) | Frequency tables, one-way or more | `tabulate` |
+| [`xtile`](#xtile) | Quantile groups, with optional weights | `xtile` |
+| [`winsorize`](#winsorize) | Clip or drop extreme values | `winsor2` |
+| [`panel_fill`](#panel_fill) | Add the missing periods of a panel and fill them | `tsfill`, `ipolate` |
+| [`tlag`, `tlead`, `tshift`](#tlag-and-tlead) | Lags and leads that follow time, not rows | `L.`, `F.` |
 
 ## Installation
 
-`BazerData.jl` is now a registered package. You can install from the main julia registry via the julia package manager
+`BazerData.jl` is in Julia's General registry:
+
 ```julia
-> import Pkg; Pkg.add("BazerData")
-# or in package mode in the REPL
-pkg> add BazerData 
-# or from the main github branch
-> import Pkg; Pkg.add(url="https://github.com/LouLouLibs/BazerData.jl", rev="main")
+using Pkg
+Pkg.add("BazerData")
+
+# or the development version
+Pkg.add(url="https://github.com/LouLouLibs/BazerData.jl", rev="main")
 ```
-
-
 
 ## Usage
 
-### Tabulate data
-
-The `tabulate` function tries to emulate the tabulate function from stata (see oneway [here](https://www.stata.com/manuals/rtabulateoneway.pdf) or twoway [here](https://www.stata.com/manuals13/rtabulatetwoway.pdf)).
-This relies on the `DataFrames.jl` package and is useful to get a quick overview of the data.
+The examples use the [Palmer penguins](test/data/README.md), which come with the package, and need three other packages: `Pkg.add(["CSV", "DataFrames", "StatsBase"])`.
 
 ```julia
-using DataFrames
-using BazerData
-using CSV
+using BazerData, DataFrames, Dates, CSV
 
 df = CSV.read(joinpath(pkgdir(BazerData), "test", "data", "penguins.csv"), DataFrame)
-
-tabulate(df, :island)
-tabulate(df, [:island, :species])
-
-# If you are looking for groups by type (detect missing e.g.)
-df = DataFrame(x = [1, 2, 2, "NA", missing], y = ["c", "c", "b", "z", "d"])
-tabulate(df, [:x, :y], group_type = :type) # only types for all group variables
-tabulate(df, [:x, :y], group_type = [:value, :type]) # mix value and types
 ```
-I have not implemented all the features of the stata tabulate function, but I am open to [suggestions](https://github.com/LouLouLibs/BazerData.jl/issues).
 
+### tabulate
+
+```julia
+tabulate(df, :species)
+#  species   │ Freq.  Percent  Cum           Hist.
+# ───────────┼───────────────────────────────────────────────
+#  Adelie    │  152    44.2    44   ███████████████████████▉
+#  Chinstrap │  68     19.8    64   ██████████▋
+#  Gentoo    │  124    36.0    100  ███████████████████▌
+
+tabulate(df, [:island, :species], format_tbl=:wide)
+#  -                │ Adelie  Gentoo   Chinstrap │ Total by island
+# ──────────────────┼────────────────────────────┼─────────────────
+#  Biscoe           │   44      124     missing  │ 168
+#  Dream            │   56    missing     68     │ 124
+#  Torgersen        │   52    missing   missing  │ 52
+# ──────────────────┼────────────────────────────┼─────────────────
+#  Total by species │  152      124       68     │ 344
+```
+
+Use `out=:df` or `out=:string` to get the table back, and `group_type=:type` to count types instead of values, which helps to find stray strings or missings in a column.
 
 ### xtile
 
-See the [doc](https://louloulibs.github.io/BazerData.jl/dev/man/xtile_guide) or the [tests](test/UnitTests/xtile.jl) for examples.
+Groups go from 1 to `n`, as in Stata. Missing values stay missing, and strings are ranked alphabetically.
+
 ```julia
-using Random
+xtile([3, 1, 4, 1, 5, 9, 2, 6], 4)
+# [2, 1, 3, 1, 3, 4, 2, 4]
+
 using StatsBase: Weights
-
-sales = rand(10_000);
-a = xtile(sales, 10);
-b = xtile(sales, 10, weights=Weights(repeat([1], length(sales))) );
-# works on strings
-cities = [randstring() for _ in 1:10]
-xtile(cities, 10)
+xtile(df.body_mass_g, 10, weights=Weights(rand(nrow(df))))
 ```
 
+More in the [xtile guide](https://louloulibs.github.io/BazerData.jl/dev/man/xtile_guide).
 
-### Winsorize data
+### winsorize
 
-This is fairly standard and I offer options to specify probabilities or cutpoints; moreover you can replace the values that are winsorized with a missing, the cutpoints, or some specific values.
-There is a [`winsor`](https://juliastats.org/StatsBase.jl/stable/robust/#StatsBase.winsor) function in StatsBase.jl but I think it's a little less full-featured.
-
-See the doc for [examples](https://louloulibs.github.io/BazerData.jl/dev/man/winsorize_guide)
-```julia
-df = CSV.read(joinpath(pkgdir(BazerData), "test", "data", "penguins.csv"), DataFrame)
-winsorize(df.flipper_length_mm, probs=(0.05, 0.95)) # skipmissing by default
-transform(df, :flipper_length_mm =>
-    (x->winsorize(x, probs=(0.05, 0.95), replace_value=missing)), renamecols=false)
-```
-
-
-### Filling an unbalanced panel
-
-Sometimes it is unpractical to work with unbalanced panel data.
-There are many ways to fill values between dates (what interpolation to use) and I try to implement a few of them.
-I use the function sparingly, so it has not been tested extensively.
-
-See the following example (or the test suite) for more information.
-```julia
-using Dates
-
-df_panel = DataFrame(        # missing t=2 for id=1
-    id = ["a","a", "b","b", "c","c","c", "d","d","d","d"],
-    t  = [Date(1990, 1, 1), Date(1990, 4, 1), Date(1990, 8, 1), Date(1990, 9, 1),
-          Date(1990, 1, 1), Date(1990, 2, 1), Date(1990, 4, 1),
-          Date(1999, 11, 10), Date(1999, 12, 21), Date(2000, 2, 5), Date(2000, 4, 1)],
-    v1 = [1,1, 1,6, 6,0,0, 1,4,11,13],
-    v2 = [1,2,3,6,6,4,5, 1,2,3,4],
-    v3 = [1,5,4,6,6,15,12.25, 21,22.5,17.2,1])
-
-panel_fill(df_panel, :id, :t, [:v1, :v2, :v3],
-    gap=Month(1), method=:backwards, uniquecheck=true, flag=true)
-panel_fill(df_panel, :id, :t, [:v1, :v2, :v3],
-    gap=Month(1), method=:forwards, uniquecheck=true, flag=true)
-panel_fill(df_panel, :id, :t, [:v1, :v2, :v3],
-    gap=Month(1), method=:linear, uniquecheck=true, flag=true)
-```
-
-### Leads and lags
-This is largely "borrowed" (copied) from @FuZhiyu [`PanelShift.jl`](https://github.com/FuZhiyu/PanelShift.jl) package.
-See the tests for more examples.
+Set the bounds with probabilities, cutpoints, or a multiple of the interquartile range (the default). Values outside are replaced by the bounds, `missing`, or values you choose.
 
 ```julia
-x, t = [1, 2, 3], [1, 2, 4]
-tlag(x, t) 
-tlag(x, t, n=2) 
+winsorize([1, 2, 3, 4, 100], cutpoints=(0, 10))
+# [1, 2, 3, 4, 10]
 
-using Dates;
-t = [Date(2020,1,1); Date(2020,1,2); Date(2020,1,4)];
-tlag(x, t)
-tlag(x, t, n=Day(2)) # specify two-day lags
+winsorize([1, 2, 3, 4, 100], probs=(0, 0.75), replace_value=missing)
+# [1, 2, 3, 4, missing]
 ```
 
+More in the [winsorize guide](https://louloulibs.github.io/BazerData.jl/dev/man/winsorize_guide).
 
-## Other stuff
+### panel_fill
 
+Add the periods that are missing within each id, and fill them with the previous value (`:backwards`), the next one (`:forwards`), the closest one (`:nearest`) or a linear interpolation (`:linear`).
 
-See my other package 
-  - [BazerUtils.jl](https://github.com/louloulibs/BazerUtils.jl) which groups together data wrangling functions.
-  - [FinanceRoutines.jl](https://github.com/louloulibs/FinanceRoutines.jl) which is more focused and centered on working with financial data.
-  - [TigerFetch.jl](https://github.com/louloulibs/TigerFetch.jl) which simplifies downloading shape files from the Census.
+```julia
+panel = DataFrame(firm  = ["A", "A", "B", "B"],
+                  month = Date.(2024, [1, 4, 1, 2]),
+                  price = [10.0, 16.0, 5.0, 6.0])
+
+panel_fill(panel, :firm, :month, :price, gap=Month(1), method=:linear, flag=true)
+# 6×4 DataFrame
+#  Row │ firm    month       price    flag
+#      │ String  Date        Float64  Symbol
+# ─────┼───────────────────────────────────────
+#    1 │ A       2024-01-01     10.0  original
+#    2 │ A       2024-02-01     12.0  linear
+#    3 │ A       2024-03-01     14.0  linear
+#    4 │ A       2024-04-01     16.0  original
+#    5 │ B       2024-01-01      5.0  original
+#    6 │ B       2024-02-01      6.0  original
+```
+
+### tlag and tlead
+
+The lag is the value one period earlier, or `missing` if that period is not in the data. In a panel, group by id first:
+
+```julia
+transform(groupby(panel, :firm),
+    [:price, :month] => ((x, t) -> tlag(x, t, n=Month(1))) => :lag_price)
+# 4×4 DataFrame
+#  Row │ firm    month       price    lag_price
+#      │ String  Date        Float64  Float64?
+# ─────┼────────────────────────────────────────
+#    1 │ A       2024-01-01     10.0  missing
+#    2 │ A       2024-04-01     16.0  missing
+#    3 │ B       2024-01-01      5.0  missing
+#    4 │ B       2024-02-01      6.0        5.0
+```
+
+`tshift` does both: positive `n` lags, negative `n` leads.
+
+## Credits
+
+`tabulate` is forked from [TexTables.jl](https://github.com/jacobadenbaum/TexTables.jl) and inspired by [statar](https://github.com/matthieugomez/statar), as is `winsorize`. The time shifts are largely copied from [PanelShift.jl](https://github.com/FuZhiyu/PanelShift.jl) by @FuZhiyu.
+
+Missing a feature? [Suggestions](https://github.com/LouLouLibs/BazerData.jl/issues) are welcome.
+
+## Other packages
+
+- [BazerUtils.jl](https://github.com/LouLouLibs/BazerUtils.jl): logging and other utilities
+- [FinanceRoutines.jl](https://github.com/LouLouLibs/FinanceRoutines.jl): download and process academic financial data
+- [TigerFetch.jl](https://github.com/LouLouLibs/TigerFetch.jl): download shapefiles from the US Census
+
+## License
+
+[MIT](LICENSE)
