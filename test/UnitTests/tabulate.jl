@@ -329,36 +329,52 @@ end
 end
 
 
-@testset "Tabulate - known bugs" begin
-    # BUG: with mixed grouping, headers are reordered but the columns are not
+@testset "Tabulate - edge cases" begin
+    # mixed grouping: columns are in the order asked for, under their own header
     df = DataFrame(a = Any[1, "X", 1], b = ["red", "blue", "red"])
     cells = table_cells(tabulate(df, [:a, :b], group_type=[:type, :value], out=:string))
     @test cells[1][1:3] == ["a_typeof", "b", "Freq."]
-    @test_broken [row[1:3] for row in cells[2:3]] == [["String", "blue", "1"], ["Int64", "red", "2"]]
-    @test_broken names(tabulate_df(df, [:a, :b], group_type=[:type, :value]))[1:2] == ["a_typeof", "b"]
+    @test [row[1:3] for row in cells[2:3]] == [["String", "blue", "1"], ["Int64", "red", "2"]]
+    tab = tabulate_df(df, [:a, :b], group_type=[:type, :value])
+    @test names(tab)[1:2] == ["a_typeof", "b"]
+    @test tab.a_typeof == [String, Int]
+    # the same column by type and by value
+    tab = tabulate_df(df, [:b, :b], group_type=[:type, :value])
+    @test names(tab)[1:2] == ["b_typeof", "b"]
 
-    # BUG: columns named like a computed statistic fail ...
+    # columns named like a computed statistic
     for name in [:freq, :pct, :cum, :freq_hist]
-        @test_broken table_cells(tabulate(DataFrame(name => ["A", "B", "B"]), name, out=:string))[2:3] ==
+        df = DataFrame(name => ["A", "B", "B"])
+        @test table_cells(tabulate(df, name, out=:string))[2:3] ==
             [["A", "1", "33.3", "33", "█"^12], ["B", "2", "66.7", "100", "█"^23 * "▉"]]
+        tab = tabulate_df(df, name)
+        @test tab[!, name] == ["A", "B"]
+        @test Symbol(name, "_1") in propertynames(tab)
     end
-    # ... or have their values replaced
-    @test_broken first.(table_cells(tabulate(DataFrame(cum = ["A", "B"]), :cum, out=:string,
-                                             skip_stat=:cum))) == ["cum", "A", "B"]
-    # BUG: a column whose real name ends in _typeof
-    @test_broken tabulate_df(DataFrame(x_typeof = [1, 2], y = [1, 2]), [:x_typeof, :y]).freq == [1, 1]
-    # BUG: wide format when a value equals the name of a row variable
-    @test_broken nrow(tabulate_df(DataFrame(x = [1, 2], y = ["x", "z"]), [:x, :y], format_tbl=:wide)) == 3
+    @test tabulate_df(DataFrame(freq = [1, 1], freq_1 = [1, 1]), [:freq, :freq_1]).freq_1_1 == [2]
+    @test first.(table_cells(tabulate(DataFrame(cum = ["A", "B"]), :cum, out=:string,
+                                      skip_stat=:cum))) == ["cum", "A", "B"]
+    @test tabulate_df(DataFrame(freq = [1, 1, 2], y = ["u", "v", "v"]), [:freq, :y],
+                      format_tbl=:wide)[:, "v"] == [1, 1, 2]
+    # a column whose real name ends in _typeof
+    @test tabulate_df(DataFrame(x_typeof = [1, 2], y = [1, 2]), [:x_typeof, :y]).freq == [1, 1]
+    # wide format when a value equals the name of a row variable, or a label of the table
+    df = DataFrame(x = [1, 2], y = ["x", "-"])
+    @test nrow(tabulate_df(df, [:x, :y], format_tbl=:wide)) == 3
+    @test table_cells(tabulate(df, [:x, :y], format_tbl=:wide, out=:string))[1][1:3] == ["-", "x", "-"]
+    @test names(tabulate_df(df, [:x, :y], format_tbl=:wide, format_stat=:pct)) == ["x", "x_1", "-"]
 
-    # BUG: a text column is not sorted when it has missing values (numbers are)
-    @test_broken isequal(tabulate_df(DataFrame(x = ["c", "a", missing, "b"]), :x).x, ["a", "b", "c", missing])
+    # text columns are sorted when they have missing values, like numbers
+    @test isequal(tabulate_df(DataFrame(x = ["c", "a", missing, "b"]), :x).x, ["a", "b", "c", missing])
+    @test isequal(tabulate_df(DataFrame(x = [missing, missing]), :x).freq, [2])
+    # ... also next to another column
+    tab = tabulate_df(DataFrame(x = [3, 5, 2, missing], y = ["u", "v", "v", "w"]), [:x, :y])
+    @test isequal(tab.x, [2, 3, 5, missing])
 
-    # BUG: one column in wide format gives two identical rows. Long format or an error are both fine.
+    # one column: wide falls back to long, and group_type can be a vector
     df = DataFrame(x = ["b", "a", "b", "b"])
-    @test_broken correct_or_rejected(() -> tabulate_df(df, :x, format_tbl=:wide), tabulate_df(df, :x))
-    # BUG: the signature allows a vector for one column, but it fails with a MethodError
-    @test_broken correct_or_rejected(() -> tabulate_df(df, :x, group_type=[:type]),
-                                     tabulate_df(df, :x, group_type=:type))
-    # BUG: an unknown `out` returns a string instead of an error
-    @test_broken is_clear_error(caught(() -> tabulate(df, :x, out=:typo)))
+    result = @test_logs (:warn, "Converting format_tbl to :long") tabulate_df(df, :x, format_tbl=:wide)
+    @test result == tabulate_df(df, :x)
+    @test tabulate_df(df, :x, group_type=[:type]) == tabulate_df(df, :x, group_type=:type)
+    @test_throws r"out must be" tabulate(df, :x, out=:typo)
 end
