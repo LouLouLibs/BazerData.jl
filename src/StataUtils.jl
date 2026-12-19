@@ -49,6 +49,9 @@ The resulting table contains the following columns:
 - `freq`: Frequency count
 - `pct`: Percentage of total
 - `cum`: Cumulative percentage
+- `freq_hist`: Histogram of the frequencies
+
+If a grouping column already has one of these names, the statistic is called `freq_1`, etc.
 
 # Examples
 See the README for more examples
@@ -76,92 +79,96 @@ function tabulate(
     skip_stat::Union{Nothing, Symbol, Vector{Symbol}}=nothing,
     out::Symbol=:stdout)
 
-    N_COLS = cols isa Symbol ? 1 : length(cols)
+    cols isa Symbol && (cols = [cols])
+    N_COLS = length(cols)
 
-    if !(format_tbl ∈ [:long, :wide])
-        if N_COLS == 1
-            @warn "Converting format_tbl to :long"
-            format_tbl = :long
-        else
-            error("Table format_tbl must be :long or :wide")
-        end
+    out ∈ (:stdout, :df, :string) || error("out must be :stdout, :df or :string, got :$out")
+    if N_COLS == 1 && format_tbl != :long
+        @warn "Converting format_tbl to :long"
+        format_tbl = :long
     end
+    format_tbl ∈ (:long, :wide) || error("Table format_tbl must be :long or :wide")
 
     if isempty(df)
         @warn "Input Dataframe is empty ..."
         return nothing
     end
 
-    df_out, new_cols = _tabulate_compute(df, cols, group_type, reorder_cols)
+    df_out, new_cols, stats = _tabulate_compute(df, cols, group_type, reorder_cols)
 
     if format_tbl == :long
-        return _tabulate_render_long(df_out, new_cols, N_COLS, out, skip_stat)
+        return _tabulate_render_long(df_out, new_cols, stats, N_COLS, out, skip_stat)
     else  # :wide
-        return _tabulate_render_wide(df_out, new_cols, N_COLS, format_stat, out)
+        return _tabulate_render_wide(df_out, new_cols, stats, N_COLS, format_stat, out)
     end
 end
 
 
 # ----- Computation: groupby, combine, sort, pct/cum transforms
+# Returns the table, the names of its grouping columns, and the names of its statistics
 function _tabulate_compute(df, cols, group_type, reorder_cols)
-    group_type_error_msg = """
+    group_types = group_type isa Symbol ? fill(group_type, length(cols)) : group_type
+    all(in((:value, :type)), group_types) || error("""
         \ngroup_type input must specify either ':value' or ':type' for columns;
         options are :value, :type, or a vector combining the two;
         see help for more information
-        """
-    if group_type == :value
-        df_out = combine(groupby(df, cols), nrow => :freq, proprow =>:pct)
-        new_cols = cols
-    elseif group_type == :type
-        name_type_cols = Symbol.(cols, "_typeof")
-        df_out = transform(df, cols .=> ByRow(typeof) .=> name_type_cols) |>
-            (d -> combine(groupby(d, name_type_cols), nrow => :freq, proprow =>:pct))
-        new_cols = name_type_cols
-    elseif group_type isa Vector{Symbol}
-        !all(s -> s in [:value, :type], group_type) && error(group_type_error_msg)
-        (size(group_type, 1) != size(cols, 1)) &&
-            error("group_type and cols must be the same size; see help for more information")
-        type_cols = cols[group_type .== :type]
-        name_type_cols = Symbol.(type_cols, "_typeof")
-        group_cols = [cols[group_type .== :value]; name_type_cols]
-        df_out = transform(df, type_cols .=> ByRow(typeof) .=> name_type_cols) |>
-            (d -> combine(groupby(d, group_cols), nrow => :freq, proprow =>:pct))
-        new_cols = group_cols
-    else
-        error(group_type_error_msg)
+        """)
+    length(group_types) == length(cols) ||
+        error("group_type and cols must be the same size; see help for more information")
+
+    # grouping columns, in the order of `cols`
+    new_cols = [g == :type ? Symbol(c, "_typeof") : c for (c, g) in zip(cols, group_types)]
+    df_groups = all(==(:value), group_types) ? df :
+        select(df, [g == :type ? (c => ByRow(typeof) => n) : (c => n)
+                    for (c, g, n) in zip(cols, group_types, new_cols)], copycols=false)
+
+    # a statistic gets a suffix if a grouping column already has its name
+    stats = map((freq=:freq, pct=:pct, cum=:cum, freq_hist=:freq_hist)) do name
+        while name in new_cols
+            name = Symbol(name, "_1")
+        end
+        name
     end
-    # resort columns based on the original order
-    new_cols = sort(new_cols isa Symbol ? [new_cols] : new_cols,
-        by= x -> findfirst(==(replace(string(x), r"_typeof$" => "")), string.(cols)) )
+    df_out = combine(groupby(df_groups, new_cols), nrow => stats.freq, proprow => stats.pct)
 
     if reorder_cols
-        cols_sortable = [
-            name
-            for (name, col) in pairs(eachcol(select(df_out, new_cols)))
-            if eltype(col) |> t -> hasmethod(isless, Tuple{t,t})
-        ]
+        cols_sortable = filter(c -> _is_sortable(df_out[!, c]), new_cols)
         if !isempty(cols_sortable)
             sort!(df_out, cols_sortable)  # order before we build cumulative
         end
     end
-    transform!(df_out, :pct => cumsum => :cum, :freq => ByRow(Int) => :freq)
-    transform!(df_out,
-        :pct => (x -> x .* 100),
-        :cum => (x -> Int.(round.(x .* 100, digits=0))), renamecols=false)
+    df_out[!, stats.cum] = Int.(round.(cumsum(df_out[!, stats.pct]) .* 100, digits=0))
+    df_out[!, stats.pct] = df_out[!, stats.pct] .* 100
 
-    return df_out, new_cols
+    return df_out, new_cols, stats
+end
+
+# Missing values sort last, so only the type of the other values matters
+function _is_sortable(x)
+    K = nonmissingtype(eltype(x))
+    K === Union{} && return true
+    hasmethod(isless, Tuple{K, K}) || return false
+    try
+        sort(x)     # values inside a container, e.g. a tuple, may still not compare
+        return true
+    catch e
+        e isa MethodError || rethrow()
+        return false
+    end
 end
 
 
 # ----- Long format rendering
-function _tabulate_render_long(df_out, new_cols, N_COLS, out, skip_stat)
-    transform!(df_out, :freq => (x->text_histogram(x, width=24)) => :freq_hist)
+function _tabulate_render_long(df_out, new_cols, stats, N_COLS, out, skip_stat)
+    max_freq = maximum(df_out[!, stats.freq])
+    max_pct = ceil(Int, maximum(df_out[!, stats.pct]))
+    df_out[!, stats.freq_hist] = text_histogram(df_out[!, stats.freq], width=24)
 
     # highlighter with gradient for the freq/pct/cum columns (rest is cyan)
     col_highlighters = vcat(
         map(i -> TextHighlighter((data, row, col) -> col == i, crayon"cyan bold"), 1:N_COLS),
-        hl_custom_gradient(cols=(N_COLS+1), colorscheme=:Oranges_9, scale=maximum(df_out.freq)),
-        hl_custom_gradient(cols=(N_COLS+2), colorscheme=:Greens_9,  scale=ceil(Int, maximum(df_out.pct))),
+        hl_custom_gradient(cols=(N_COLS+1), colorscheme=:Oranges_9, scale=max_freq),
+        hl_custom_gradient(cols=(N_COLS+2), colorscheme=:Greens_9,  scale=max_pct),
         hl_custom_gradient(cols=(N_COLS+3), colorscheme=:Greens_9, scale=100),
     )
 
@@ -175,8 +182,8 @@ function _tabulate_render_long(df_out, new_cols, N_COLS, out, skip_stat)
         stat_headers = Dict(:freq=>"Freq.", :pct=>"Percent", :cum=>"Cum", :freq_hist=>"Hist.")
         stat_formats = Dict(:freq=>"%d", :pct=>"%.1f", :cum=>"%d", :freq_hist=>"%s")
         stat_colorschemes = Dict(
-            :freq => (:Oranges_9, maximum(df_out.freq)),
-            :pct  => (:Greens_9, ceil(Int, maximum(df_out.pct))),
+            :freq => (:Oranges_9, max_freq),
+            :pct  => (:Greens_9, max_pct),
             :cum  => (:Greens_9, 100),
         )
 
@@ -196,7 +203,7 @@ function _tabulate_render_long(df_out, new_cols, N_COLS, out, skip_stat)
         )
         alignment = vcat(repeat([:l], N_COLS), repeat([:c], N_COL_STAT))
 
-        df_render = select(df_out, new_cols, col_stat)
+        df_render = select(df_out, new_cols, [stats[k] for k in col_stat])
         return _render_pretty_table(df_render, out;
             vlines=[N_COLS],
             alignment=alignment,
@@ -220,13 +227,18 @@ end
 
 
 # ----- Wide format rendering
-function _tabulate_render_wide(df_out, new_cols, N_COLS, format_stat, out)
+function _tabulate_render_wide(df_out, new_cols, stats, N_COLS, format_stat, out)
     format_stat ∈ (:freq, :pct) || error("format_stat must be :freq or :pct, got :$format_stat")
-    df_out = unstack(df_out,
-        new_cols[1:(N_COLS-1)], new_cols[N_COLS], format_stat,
-        allowmissing=true)
-
     N_GROUP_COLS = N_COLS - 1
+
+    # temporary names keep the row variables apart from columns named after values
+    row_cols = string.(new_cols[1:N_GROUP_COLS])
+    row_names = ["r:$i" for i in 1:N_GROUP_COLS]
+    df_out = rename(select(df_out, new_cols, stats[format_stat]), [row_names; "key"; "stat"])
+    df_out = unstack(df_out, row_names, "key", "stat",
+        allowmissing=true, renamecols=(v -> "v:$v"))
+    value_cols = chop.(names(df_out)[N_COLS:end], head=2, tail=0)
+    column_labels = [row_cols; value_cols]
     N_VAR_COLS   = size(df_out, 2) - N_GROUP_COLS
 
     if format_stat == :freq
@@ -242,7 +254,7 @@ function _tabulate_render_wide(df_out, new_cols, N_COLS, format_stat, out)
         sum_rows = sum.(skipmissing.(eachrow(df_out[:, range(1+N_GROUP_COLS; length=N_VAR_COLS)])))
         col_vector = rename(DataFrame(total = sum_rows), "total" => total_col_des)
         df_out = hcat(df_out, col_vector)
-        rename!(df_out, [i => "-"^i for i in 1:N_GROUP_COLS])
+        column_labels = [["-"^i for i in 1:N_GROUP_COLS]; value_cols; total_col_des]
 
         col_highlighters = vcat(
             map(i -> TextHighlighter((data, row, col) -> col == i, crayon"cyan bold"), 1:N_GROUP_COLS),
@@ -281,9 +293,11 @@ function _tabulate_render_wide(df_out, new_cols, N_COLS, format_stat, out)
 
     end
 
+    # in a DataFrame, names that appear twice get a suffix; the printed table shows them as they are
+    rename!(df_out, column_labels, makeunique=true)
     return _render_pretty_table(df_out, out;
         hlines=hlines, vlines=vlines,
-        alignment=alignment, column_labels=names(df_out),  # names only, no eltype row
+        alignment=alignment, column_labels=column_labels,  # names only, no eltype row
         formatters=formatters, highlighters=col_highlighters)
 end
 
