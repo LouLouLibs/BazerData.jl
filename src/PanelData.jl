@@ -29,7 +29,7 @@ The result is sorted by `id_var` and `time_var`.
     - `:backwards` (default): the previous observation
     - `:forwards`: the next observation
     - `:nearest`: the closest observation in time (the next one if they are equally close)
-    - `:linear`: linear interpolation in time, for numeric columns
+    - `:linear`: linear interpolation in time, for numeric columns (integers become `Float64`)
 - `uniquecheck::Bool = true`: warn if an id has several observations for the same period;
     nothing is filled between them
 - `flag::Bool = false`: add a column `flag`, equal to `method` in new rows and `:original` in others
@@ -65,13 +65,13 @@ function panel_fill!(
     flag::Bool = false,
     )
 
-    # everything that can fail comes before the first change to df
     value_vars = value_var isa Symbol ? [value_var] : value_var
     _check_fill_args(df, id_var, time_var, value_vars, gap, method, flag)
 
-    order = sortperm(df, [id_var, time_var])
-    ids = df[order, id_var]
-    times = df[order, time_var]
+    order = issorted(df, [id_var, time_var]) ? nothing : sortperm(df, [id_var, time_var])
+    sorted(v) = isnothing(order) ? df[!, v] : df[order, v]
+    ids = sorted(id_var)
+    times = sorted(time_var)
     any(ismissing, times) || (times = disallowmissing(times))
 
     periods = gap isa DatePeriod ? _floor_dates(times, gap) : times
@@ -87,26 +87,53 @@ function panel_fill!(
     end
 
     fill_rows, fill_times, gaps = _fill_grid(ids, periods, gap)
-    df_fill = DataFrame(id_var => ids[fill_rows], time_var => fill_times)
-    for v in value_vars
-        df_fill[!, v] = _fill_values(df[order, v], gaps, fill_rows, method)
+
+    # nothing to sort, add or convert
+    if isnothing(order) && isempty(fill_rows) && method != :linear
+        is_rounded && (df[!, rounded_var] = periods)
+        flag && (df[!, :flag] .= :original)
+        return df
     end
 
-    permute!(df, order)
+    df_fill = DataFrame(id_var => ids[fill_rows], time_var => fill_times)
+    for v in value_vars
+        df_fill[!, v] = _fill_values(sorted(v), gaps, fill_rows, method)
+    end
+
+    # Work on a copy: an error leaves df as it was, and so do other tables that share its columns
+    result = isnothing(order) ? copy(df) : df[order, :]
     if is_rounded
-        df[!, rounded_var] = periods
+        result[!, rounded_var] = periods
         df_fill[!, rounded_var] = fill_times
     end
     if flag
-        df[!, :flag] .= :original
+        result[!, :flag] .= :original
         df_fill[!, :flag] .= method
     end
+    if !isempty(df_fill) || method == :linear
+        append!(result, df_fill, cols=:union)
+        sort!(result, [id_var, time_var])
+    end
 
-    append!(df, df_fill, cols=:union)
-    sort!(df, [id_var, time_var])
+    return _replace_columns!(df, result)
 
+end
+
+# Give df the columns and metadata of `result`, without writing to its current columns
+function _replace_columns!(df, result)
+    select!(df, Symbol[])
+    for v in propertynames(result)
+        df[!, v] = result[!, v]
+        for key in colmetadatakeys(result, v)
+            value, style = colmetadata(result, v, key, style=true)
+            colmetadata!(df, v, key, value, style=style)
+        end
+    end
+    for key in metadatakeys(result)
+        value, style = metadata(result, key, style=true)
+        metadata!(df, key, value, style=style)
+    end
     return df
-
 end
 
 
@@ -124,7 +151,8 @@ function panel_fill(
     flag::Bool = false
     )
 
-    return panel_fill!(DataFrame(df), id_var, time_var, value_var,
+    df_res = df isa DataFrame ? deepcopy(df) : deepcopy(DataFrame(df))
+    return panel_fill!(df_res, id_var, time_var, value_var,
         gap = gap, method = method, uniquecheck = uniquecheck, flag = flag)
 
 end
@@ -150,14 +178,16 @@ function _check_fill_args(df, id_var, time_var, value_vars, gap, method, flag)
     allunique([id_var; time_var; value_vars]) ||
         error("id_var, time_var and value_var must be different columns")
     for v in value_vars
-        T = nonmissingtype(eltype(df[!, v]))
-        method == :linear && !(T <: Number || T === Any) &&
-            error("Method :linear needs numbers, but column $v has type $T")
+        x = df[!, v]
+        method == :linear && !(eltype(x) <: Union{Missing, Number} || all(_is_number, x)) &&
+            error("Method :linear needs numbers, but column $v has type $(eltype(x))")
     end
     flag && hasproperty(df, :flag) &&
         error("flag=true adds a column named flag, which already exists; please rename it")
     return nothing
 end
+
+_is_number(x) = ismissing(x) || x isa Number
 
 _floor_dates(times, gap) = map(t -> ismissing(t) ? missing : floor(t, gap), times)
 
@@ -188,7 +218,7 @@ function _fill_grid(ids, times, gap)
         n > 0 || continue
 
         # dates are rounded to the gap, so periods have equal weight whatever their length
-        step, span = gap isa DatePeriod ? (1, n + 1) : (gap, Float64(b) - Float64(a))
+        step, span = gap isa DatePeriod ? (1, n + 1) : (gap, _elapsed(a, b))
         push!(gaps, (; row = i, n, step, span))
         for j in 2:n+1
             push!(fill_rows, i)
@@ -198,6 +228,10 @@ function _fill_grid(ids, times, gap)
 
     return fill_rows, fill_times, gaps
 end
+
+# subtract integers exactly: they can be too large for Float64, or overflow
+_elapsed(a, b) = Float64(b - a)
+_elapsed(a::Integer, b::Integer) = Float64(widen(b) - widen(a))
 
 
 # ----- Values in the new rows

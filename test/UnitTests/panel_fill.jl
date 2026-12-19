@@ -316,4 +316,59 @@ end
     df = DataFrame(id = 1, t = [1, 3], v = [1.0, 3.0])
     @test panel_fill(view(df, :, :), :id, :t, :v).v == [1.0, 1.0, 3.0]
     @test nrow(df) == 2
+
+    # large integer times
+    for lo in (2^53 + 1, 2^54, typemax(Int) - 2)
+        @test one_id([lo, lo + 2], [0.0, 6.0], method=:linear).v == [0.0, 3.0, 6.0]
+        @test one_id([lo, lo + 2], [0.0, 6.0], method=:nearest).v == [0.0, 6.0, 6.0]
+    end
+
+    # :linear looks at the values when the column type is not specific enough
+    @test one_id([1, 3], Union{Int, String}[1, 3], method=:linear).v == [1, 2, 3]
+    @test_throws r"needs numbers" one_id([1, 3], Any["a", "b"], method=:linear)
+
+    # a missing time is kept if its id has no other row
+    df = DataFrame(id = [1, 1, 2], t = [1, 3, missing], v = 1:3)
+    @test isequal(panel_fill(df, :id, :t, :v).t, [1, 2, 3, missing])
+end
+
+
+@testset "panel_fill - shared columns and metadata" begin
+    # other tables with the same columns do not change, whether or not there are gaps
+    for t in ([1, 3], [3, 1], [1, 2], [2, 1])
+        df = DataFrame(id = 1, t = t, v = [10, 30])
+        other = DataFrame(v = df.v, t = df.t, copycols=false)
+        before = copy(other)
+        panel_fill!(df, :id, :t, :v, flag=true)
+        @test other == before
+        @test issorted(df.t)
+    end
+    # two columns that are the same vector, and a column that cannot be resized
+    df = DataFrame(id = 1, t = [3, 1], v = [30, 10])
+    df[!, :w] = df.v
+    df[!, :u] = view([1, 2, 3], 1:2)
+    panel_fill!(df, :id, :t, [:v, :w, :u], flag=true)
+    @test df.v == df.w == [10, 10, 30]
+    @test df.u == [2, 2, 1]
+
+    # values in the result are independent of the input
+    df = DataFrame(id = 1, t = [1, 3], v = [1, 3], w = [[1], [3]])
+    push!(panel_fill(df, :id, :t, :v).w[1], 9)
+    @test df.w == [[1], [3]]
+
+    # metadata survives
+    metadata!(df, "source", "CRSP")
+    metadata!(df, "caption", "prices", style=:note)
+    colmetadata!(df, :v, "unit", "USD", style=:note)
+    for method in (:backwards, :linear)
+        result = panel_fill(df, :id, :t, :v, method=method)
+        @test metadata(result, "caption") == "prices"
+        @test colmetadata(result, :v, "unit") == "USD"
+    end
+
+    # sorted panels without gaps: same rows, also for :linear
+    df = DataFrame(id = [1, 1, 2], t = [1, 2, 1], v = [1, 2, 3])
+    @test panel_fill(df, :id, :t, :v) == df
+    @test panel_fill(df, :id, :t, :v, method=:linear) == df
+    @test eltype(panel_fill(df, :id, :t, :v, method=:linear).v) == Float64
 end

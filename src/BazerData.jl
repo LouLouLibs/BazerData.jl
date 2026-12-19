@@ -4,7 +4,8 @@ module BazerData
 import ColorSchemes: get, colorschemes
 import Crayons: @crayon_str
 import Dates: Date
-import DataFrames: AbstractDataFrame, ByRow, DataFrame, disallowmissing, groupby, combine, nrow, proprow,
+import DataFrames: AbstractDataFrame, ByRow, colmetadata, colmetadata!, colmetadatakeys, DataFrame,
+    disallowmissing, groupby, combine, metadata, metadata!, metadatakeys, nrow, proprow,
     rename, rename!, select, select!, transform, transform!, unstack
 import Dates: format, now, DatePeriod, Dates, Dates.AbstractTime, ISODateTimeFormat
 import PrettyTables: Crayon, fmt__printf, pretty_table, TextHighlighter, TextTableFormat,
