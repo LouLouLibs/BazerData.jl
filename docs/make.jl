@@ -35,7 +35,7 @@ makedocs(
 )
 
 deploydocs(;
-    repo = "github.com/louloulibs/BazerData.jl",
+    repo = "github.com/LouLouLibs/BazerData.jl",
     target = "build",
     branch = "gh-pages",
     push_preview = true,
