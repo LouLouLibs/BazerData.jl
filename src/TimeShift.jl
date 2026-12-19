@@ -31,12 +31,15 @@ end
 
 # Linear scan on native types (integers — already fast)
 # The target can wrap around (unsigned or small integers) or be rounded back to the same time
-# (large floats). It is then on the wrong side of `t_vec[i]`, and no observation matches.
+# (large floats). No observation matches then.
+_is_shifted(from, target, n) = target > from
+_is_shifted(from::AbstractFloat, target::AbstractFloat, n) = isapprox(target - from, n, rtol=0.25)
+
 function _scan_lag!(x_shift, x, t_vec, n, N)
     j = 0
     @inbounds for i in 1:N
         target = t_vec[i] - n
-        target < t_vec[i] || continue
+        _is_shifted(target, t_vec[i], n) || continue
         while j < N && t_vec[j + 1] <= target
             j += 1
         end
@@ -51,7 +54,7 @@ function _scan_lead!(x_shift, x, t_vec, n, N)
     j = 0
     @inbounds for i in 1:N
         target = t_vec[i] + n
-        target > t_vec[i] || continue
+        _is_shifted(t_vec[i], target, n) || continue
         if target > t_vec[N]
             break
         end

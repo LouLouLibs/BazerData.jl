@@ -382,6 +382,9 @@ end
     # t - 1 == t in floating point: no value is its own lag or lead
     @test isequal(tlag([10, 20], [1e20, 2e20]), [missing, missing])
     @test isequal(tlead([10, 20], [1e20, 2e20]), [missing, missing])
+    @test isequal(tlag([1, 2], [2.0^53, 2.0^53 + 2]), [missing, missing])
+    @test isequal(tlead([1, 2], [2.0^53, 2.0^53 + 2], n=2.0), [2, missing])
+    @test isequal(tlag([1, 2], [0.25, 0.5], n=0.25), [missing, 1])
     # vectors that do not start at index 1 are refused
     @test_throws ArgumentError tlag(ZeroBased([10, 20, 30]), [1, 2, 3])
     @test_throws ArgumentError tlead([10, 20, 30], ZeroBased([1, 2, 3]))

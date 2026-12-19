@@ -241,8 +241,17 @@ end
     @test xtile([typemin(Int), 0, typemax(Int)], 3) == [1, 2, 3]
     @test isequal(xtile([2^53, missing, 2^53 + 1, 2^53 + 2], 2), [1, missing, 1, 2])
 
+    # ... even when they are too spread out for Float64
+    @test xtile([0, 2^53, 2^53 + 1], 2) == [1, 1, 2]
+    @test xtile([0, 2^53, 2^53 + 1], 2, weights=Weights([1, 1, 1])) == [1, 1, 2]
+    # signed and unsigned integers together
+    @test isequal(xtile(Union{Missing, Int, UInt}[-1, missing, UInt(1), 2], 2), [1, missing, 1, 2])
+    @test xtile(Union{Int, UInt}[-1, typemax(UInt), 2], 3) == [1, 3, 2]
+
     # abstract element types work if the values are numbers or strings
     @test xtile(Number[1, 2.0, 3], 2) == xtile([1, 2, 3], 2)
+    @test xtile(Number[-1, UInt(1), 2], 2) == [1, 1, 2]
+    @test xtile(Union{Number, AbstractString}["b", "a"], 2) == [2, 1]
     @test isequal(xtile(Union{Missing, Number}[1, missing, 2.0], 2), [1, missing, 2])
     @test_throws r"real numbers or strings" xtile([1 + 2im, 3im], 2)
     @test_throws r"real numbers or strings" xtile(Union{Int, String}[1, "a"], 2)

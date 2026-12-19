@@ -205,4 +205,6 @@ end
     @test isequal(
         winsorize([0, 5, 10, missing], cutpoints=(2, 8), replace_value=(missing, 7.5)),
         [missing, 5, 7.5, missing])
+    @test isequal(winsorize([0, 5, 10], cutpoints=(2, 8), replace_value=(missing, 7.5)), [missing, 5, 7.5])
+    @test isequal(winsorize([0, 5, 10], cutpoints=(2, 8), replace_value=(1, missing)), [1, 5, missing])
 end

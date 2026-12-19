@@ -15,7 +15,7 @@ Based on Matthieu Gomez's winsorize function in the `statar` R package.
 - `cutpoints::Union{Tuple{Real, Real}, Nothing}`: Explicit cutpoints for outlier thresholds.
     Default is `(median - IQR*(q75-q25), median + IQR*(q75-q25))`. Bounds can be in either order
 - `replace_value`: Values to replace outliers with. Default: cutpoint values.
-    Can be a tuple `(lo, hi)`, `missing`, or `(missing, missing)`
+    Can be a tuple `(lo, hi)`, where either can be `missing`, or `missing` for both
 - `IQR::Real=3`: Multiplier from the median for the interquartile range when inferring cutpoints
 - `verbose::Bool=false`: Print informational messages
 
@@ -28,7 +28,7 @@ Based on Matthieu Gomez's winsorize function in the `statar` R package.
 function winsorize(x::AbstractVector{T}; 
     probs::Union{Tuple{Real, Real}, Nothing} = nothing,
     cutpoints::Union{Tuple{Union{T, Real}, Union{T, Real}}, Nothing} = nothing,
-    replace_value::Union{Tuple{Union{T, Real}, Union{T, Real}}, Tuple{Missing, Missing}, Nothing, Missing} = nothing,
+    replace_value::Union{Tuple{Union{T, Real, Missing}, Union{T, Real, Missing}}, Nothing, Missing} = nothing,
     IQR::Real=3,
     verbose::Bool=false
     ) where T

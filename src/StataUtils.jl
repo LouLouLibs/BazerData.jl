@@ -416,13 +416,16 @@ function xtile(
         weights = UnitWeights{T}(N)
     end
 
-    # cutpoints are floating point numbers: count large integers from the smallest one, so that
-    # neighbouring values stay distinct
+    # Cutpoints are floating point numbers. Count large integers from the smallest one, so that
+    # neighbouring values stay distinct, and compare them with the cutpoints as integers.
     values = collect(data)
     if T <: Integer && N > 0 && maximum(x -> abs(float(x)), values) >= maxintfloat(Float64)
-        values = Float64.(widen.(values) .- widen(minimum(values)))
+        exact = T <: Base.BitInteger64 ? Int128.(values) : BigInt.(values)
+        values = exact .- minimum(exact)
+        cuts = quantile(Float64.(values), weights, probs)
+    else
+        cuts = quantile(values, weights, probs)
     end
-    cuts = quantile(values, weights, probs)
 
     # the last cutpoint is the maximum; `min` guards against rounding in weighted quantiles
     return min.(searchsortedfirst.(Ref(cuts), values), n_groups)
@@ -465,10 +468,13 @@ function xtile(
         return fill(missing, length(data))
     end
 
-    # Find a type common to the values, e.g. Float64 for a Vector{Number} with 1 and 2.0
-    valid_type = mapreduce(i -> typeof(data[i]), promote_type, data_notmissing_idx)
-    valid_type <: Union{Real, AbstractString} ||
-        error("xtile needs real numbers or strings, got values of type $valid_type")
+    # columns such as Vector{Number} are fine if the values are numbers, or strings
+    valid_type = Base.nonmissingtype(T)
+    if !(valid_type <: Real || valid_type <: AbstractString)
+        index = findfirst(K -> all(i -> data[i] isa K, data_notmissing_idx), (Real, AbstractString))
+        isnothing(index) && error("xtile needs real numbers or strings, got values of type $valid_type")
+        valid_type = (Real, AbstractString)[index]
+    end
     valid_data = convert(Vector{valid_type}, @view data[data_notmissing_idx])
     valid_weights = weights === nothing ? nothing : Weights(@view weights[data_notmissing_idx])
 
