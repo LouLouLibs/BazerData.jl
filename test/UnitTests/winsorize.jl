@@ -195,14 +195,16 @@ end
 end
 
 
-@testset "winsorize - known bugs" begin
-    # BUG: reversed bounds change values inside them. Sorting or refusing the bounds are both fine.
-    @test_broken correct_or_rejected(() ->
-        winsorize([1.0, 2.0, 3.0, 4.0, 5.0], cutpoints=(4.0, 2.0)), [2.0, 2.0, 3.0, 4.0, 4.0])
-    @test_broken correct_or_rejected(() -> winsorize([0, 5, 10], IQR=-1), [0, 5, 10])
+@testset "winsorize - edge cases" begin
+    # bounds in either order
+    @test winsorize([1.0, 2.0, 3.0, 4.0, 5.0], cutpoints=(4.0, 2.0)) == [2.0, 2.0, 3.0, 4.0, 4.0]
+    @test winsorize([1, 2, 3, 4, 5], cutpoints=(4, 2), replace_value=(-1, 99)) == [-1, 2, 3, 4, 99]
+    @test_throws r"IQR must be positive or zero" winsorize([0, 5, 10], IQR=-1)
 
-    # BUG: with one side missing, the type of the other replacement value is ignored
-    @test_broken isequal(
+    # a replacement on one side, missing on the other
+    @test isequal(
         winsorize([0, 5, 10, missing], cutpoints=(2, 8), replace_value=(missing, 7.5)),
         [missing, 5, 7.5, missing])
+    @test isequal(winsorize([0, 5, 10], cutpoints=(2, 8), replace_value=(missing, 7.5)), [missing, 5, 7.5])
+    @test isequal(winsorize([0, 5, 10], cutpoints=(2, 8), replace_value=(1, missing)), [1, 5, missing])
 end
