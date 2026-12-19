@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 682 274" width="682" height="274" role="img" aria-label="Output of tabulate(df, [:island, :species]) on the Palmer penguins data">
+<rect x=".5" y=".5" width="681" height="273" rx="10" fill="#0d1117" stroke="#30363d"/>
+<circle cx="24" cy="21" r="6" fill="#cb3c33"/><circle cx="44" cy="21" r="6" fill="#389826"/><circle cx="64" cy="21" r="6" fill="#9558b2"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="15">
+<text x="26" y="66" fill="#7ee787" font-weight="700">julia&gt;</text><text x="89" y="66" textLength="297" fill="#f0f6fc">tabulate(df, [:island, :species])</text>
+<text x="35" y="104" textLength="54" fill="#7ee787" font-weight="700">island</text>
+<text x="134" y="104" textLength="63" fill="#7ee787" font-weight="700">species</text>
+<path d="M228.5 87.0v24" stroke="#d29922" stroke-width="1.5"/>
+<text x="242" y="104" textLength="45" fill="#7ee787" font-weight="700">Freq.</text>
+<text x="305" y="104" textLength="63" fill="#7ee787" font-weight="700">Percent</text>
+<text x="386" y="104" textLength="27" fill="#7ee787" font-weight="700">Cum</text>
+<text x="512" y="104" textLength="45" fill="#7ee787" font-weight="700">Hist.</text>
+<path d="M26 123h630" stroke="#d29922" stroke-width="1.5"/>
+<path d="M228.5 111.0v24" stroke="#d29922" stroke-width="1.5"/>
+<text x="35" y="152" textLength="54" fill="#56d4dd" font-weight="700">Biscoe</text>
+<text x="134" y="152" textLength="54" fill="#56d4dd" font-weight="700">Adelie</text>
+<path d="M228.5 135.0v24" stroke="#d29922" stroke-width="1.5"/>
+<text x="251" y="152" textLength="18" fill="#fdb374">44</text>
+<text x="314" y="152" textLength="36" fill="#aadda4">12.8</text>
+<text x="386" y="152" textLength="18" fill="#e4f5df">13</text>
+<rect x="431" y="139" width="76.5" height="16" rx="2" fill="#4063d8"/>
+<text x="35" y="176" textLength="54" fill="#56d4dd" font-weight="700">Biscoe</text>
+<text x="134" y="176" textLength="54" fill="#56d4dd" font-weight="700">Gentoo</text>
+<path d="M228.5 159.0v24" stroke="#d29922" stroke-width="1.5"/>
+<text x="251" y="176" textLength="27" fill="#aa7059">124</text>
+<text x="314" y="176" textLength="36" fill="#56896b">36.0</text>
+<text x="386" y="176" textLength="18" fill="#78c679">49</text>
+<rect x="431" y="163" width="214.875" height="16" rx="2" fill="#4063d8"/>
+<text x="35" y="200" textLength="45" fill="#56d4dd" font-weight="700">Dream</text>
+<text x="134" y="200" textLength="54" fill="#56d4dd" font-weight="700">Adelie</text>
+<path d="M228.5 183.0v24" stroke="#d29922" stroke-width="1.5"/>
+<text x="251" y="200" textLength="18" fill="#fd9a4e">56</text>
+<text x="314" y="200" textLength="36" fill="#8ace88">16.3</text>
+<text x="386" y="200" textLength="18" fill="#3ba558">65</text>
+<rect x="431" y="187" width="96.75" height="16" rx="2" fill="#4063d8"/>
+<text x="35" y="224" textLength="45" fill="#56d4dd" font-weight="700">Dream</text>
+<text x="134" y="224" textLength="81" fill="#56d4dd" font-weight="700">Chinstrap</text>
+<path d="M228.5 207.0v24" stroke="#d29922" stroke-width="1.5"/>
+<text x="251" y="224" textLength="18" fill="#f87f2c">68</text>
+<text x="314" y="224" textLength="36" fill="#66bd6f">19.8</text>
+<text x="386" y="224" textLength="18" fill="#3d915e">85</text>
+<rect x="431" y="211" width="118.125" height="16" rx="2" fill="#4063d8"/>
+<text x="35" y="248" textLength="81" fill="#56d4dd" font-weight="700">Torgersen</text>
+<text x="134" y="248" textLength="54" fill="#56d4dd" font-weight="700">Adelie</text>
+<path d="M228.5 231.0v24" stroke="#d29922" stroke-width="1.5"/>
+<text x="251" y="248" textLength="18" fill="#fda25a">52</text>
+<text x="314" y="248" textLength="36" fill="#95d391">15.1</text>
+<text x="386" y="248" textLength="27" fill="#648d74">100</text>
+<rect x="431" y="235" width="90" height="16" rx="2" fill="#4063d8"/>
+</g>
+</svg>
