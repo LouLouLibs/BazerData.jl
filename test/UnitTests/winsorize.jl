@@ -158,7 +158,10 @@ end
     expected = [10.0, missing, 0.0, 3.0, 1.0, missing, 4.0, 2.0]
     @test isequal(winsorize(x), expected)
     @test isequal(winsorize(x, probs=(0, 1)), x)
-    @test isequal(winsorize(x, probs=(0, 0.8)), [4.0, missing, 0.0, 3.0, 1.0, missing, 4.0, 2.0])
+    # the 0.8 quantile is 4.0 up to rounding (Statistics on Julia 1.10 gives 4.000000000000085)
+    x_win = winsorize(x, probs=(0, 0.8))
+    @test isequal(ismissing.(x_win), ismissing.(x))
+    @test collect(skipmissing(x_win)) ≈ [4.0, 0.0, 3.0, 1.0, 4.0, 2.0]
     # replace only one side by missing
     @test isequal(winsorize(x, cutpoints=(1, 4), replace_value=(missing, 4.5)),
                   [4.5, missing, missing, 3.0, 1.0, missing, 4.0, 2.0])

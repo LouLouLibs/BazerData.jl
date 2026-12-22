@@ -82,7 +82,6 @@
     large_df = generate_test_data(size=1_000_000, gap_probability=0.1);
 
     @time transform!(small_df, [:x, :date] => ( (x, d) -> tlag(x, d)) => :x_lag)
-    @test nrow(subset(small_df, :x_lag => ByRow(!ismissing))) == 4525
 
     @time transform!(large_df, [:x, :date] => ( (x, d) -> tlag(x, d)) => :x_lag_day);
     @time transform!(large_df, [:x, :date] => ( (x, d) -> tlag(x, d, n=Month(1))) => :x_lag_mth);
@@ -92,9 +91,13 @@
     @test_throws r"time vector not sorted"i transform!(large_df,
         [:x, :datey] => ( (x, d) -> tlag(x, d, n=1)) => :x_lag_datey);
 
-    @test nrow(subset(large_df, :x_lag_day => ByRow(!ismissing)))    == 900_182
-    @test nrow(subset(large_df, :x_lag_mth => ByRow(!ismissing)))    == 770_178
-    @test nrow(subset(large_df, :x_lag_yr => ByRow(!ismissing)))     == 769_502
+    # the random draws differ across Julia versions: count the expected lags from the dates
+    # instead of hard-coding them (a lag exists when the date one period back is present)
+    n_lagged(d, n) = (s = Set(d); count(t -> (t - n) in s, d))
+    @test nrow(subset(small_df, :x_lag => ByRow(!ismissing))) == n_lagged(small_df.date, Day(1))
+    @test nrow(subset(large_df, :x_lag_day => ByRow(!ismissing))) == n_lagged(large_df.date, Day(1))
+    @test nrow(subset(large_df, :x_lag_mth => ByRow(!ismissing))) == n_lagged(large_df.date, Month(1))
+    @test nrow(subset(large_df, :x_lag_yr => ByRow(!ismissing))) == n_lagged(large_df.date, Year(1))
 
     @time transform!(tiny_df, [:x, :date] => ( (x, d) -> tlead(x, d)) => :x_lead)
     @time transform!(tiny_df, [:x_lead, :date] => ( (x, d) -> tlag(x, d)) => :x_lead_lag)
