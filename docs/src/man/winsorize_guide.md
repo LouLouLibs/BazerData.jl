@@ -3,12 +3,15 @@
 [`winsorize`](@ref) replaces values outside of two bounds, by default with the bounds themselves. Missing values are ignored and stay missing.
 
 ```@setup wins
-using Plots, Random
-gr(); theme(:wong2); Plots.default(display_type=:inline, size=(900, 450), framestyle=:box)
-function compare(x, y, file)
-    p = histogram(x, bins=-4:0.1:4, linewidth=0.3, color="grey", alpha=0.4, label="original")
-    histogram!(p, collect(skipmissing(y)), bins=-4:0.1:4, linewidth=0.3, color="red", alpha=0.5, label="winsorized")
-    savefig(p, file)
+using BazerData, Random
+include(pkgdir(BazerData, "docs", "figtheme.jl"))
+function compare(x, y, name; alt)
+    figure(name; alt=alt) do mode, colors, ink
+        p = histogram(x, bins=-4:0.1:4, linewidth=0, color=ink.muted,
+            alpha=0.35, label="original")
+        histogram!(p, collect(skipmissing(y)), bins=-4:0.1:4, linewidth=0,
+            color=colors[2], alpha=0.6, label="winsorized")
+    end
 end
 ```
 
@@ -21,9 +24,9 @@ using BazerData
 Random.seed!(3) # hide
 x = randn(10_000)
 x_w = winsorize(x, probs=(0.05, 0.95))
-compare(x, x_w, "winsorize_probs.svg"); nothing # hide
+compare(x, x_w, "winsorize_probs"; # hide
+    alt="The tails of the distribution are moved to the 5th and 95th percentiles") # hide
 ```
-![The tails of the distribution are moved to the 5th and 95th percentiles](winsorize_probs.svg)
 
 Use 0 or 1 to leave one side alone:
 
@@ -49,9 +52,8 @@ winsorize([1, 2, 3, 4, 100], IQR=2)
 
 ```@example wins
 x_t = winsorize(x, cutpoints=(-2.575, 1.96), replace_value=missing)
-compare(x, x_t, "winsorize_trim.svg"); nothing # hide
+compare(x, x_t, "winsorize_trim"; alt="The tails of the distribution are removed") # hide
 ```
-![The tails of the distribution are removed](winsorize_trim.svg)
 
 A pair gives one replacement for each side, and either can be `missing`:
 
@@ -63,18 +65,22 @@ winsorize([-50, 1, 2, 3, 100], cutpoints=(0, 10), replace_value=(0, missing))
 
 ```@example wins
 using CSV, DataFrames
-df = CSV.read(joinpath(pkgdir(BazerData), "test", "data", "penguins.csv"), DataFrame)
+file = joinpath(pkgdir(BazerData), "test", "data", "penguins.csv")
+df = CSV.read(file, DataFrame)
 
-transform!(df, :body_mass_g => (x -> winsorize(x, probs=(0.1, 0.9))) => :body_mass_w)
+transform!(df,
+    :body_mass_g => (x -> winsorize(x, probs=(0.1, 0.9))) => :body_mass_w)
 range_of(x) = [extrema(skipmissing(x))]
-combine(df, :body_mass_g => range_of => :original, :body_mass_w => range_of => :winsorized)
+combine(df, :body_mass_g => range_of => :original,
+    :body_mass_w => range_of => :winsorized)
 ```
 
 Several columns at once:
 
 ```@example wins
 vars = ["bill_length_mm", "bill_depth_mm", "flipper_length_mm"]
-transform!(df, vars .=> (x -> winsorize(x, probs=(0.005, 0.995))) .=> vars .* "_w")
+transform!(df,
+    vars .=> (x -> winsorize(x, probs=(0.005, 0.995))) .=> vars .* "_w")
 names(df, r"_w$")
 ```
 

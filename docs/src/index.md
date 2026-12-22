@@ -28,7 +28,8 @@ The guides use the [Palmer penguins](https://allisonhorst.github.io/palmerpengui
 ```@example tour
 using BazerData, CSV, DataFrames
 
-df = CSV.read(joinpath(pkgdir(BazerData), "test", "data", "penguins.csv"), DataFrame)
+file = joinpath(pkgdir(BazerData), "test", "data", "penguins.csv")
+df = CSV.read(file, DataFrame)
 tabulate(df, :species)
 ```
 
@@ -38,7 +39,8 @@ Put penguins in four groups by weight, and limit the influence of extreme flippe
 transform!(groupby(df, :species),
     :body_mass_g => (x -> xtile(x, 4)) => :weight_group,
     :flipper_length_mm => (x -> winsorize(x, probs=(0.05, 0.95))) => :flipper_w)
-first(df[:, [:species, :body_mass_g, :weight_group, :flipper_length_mm, :flipper_w]], 5)
+cols = [:species, :body_mass_g, :weight_group, :flipper_length_mm, :flipper_w]
+first(df[:, cols], 5)
 ```
 
 Fill the gaps of a panel, then take lags by firm:

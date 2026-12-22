@@ -3,8 +3,8 @@
 [`xtile`](@ref) splits values into groups of about the same size, like Stata's [xtile](https://www.stata.com/manuals/dpctile.pdf). Groups are numbered from 1, for the lowest values, to `n`.
 
 ```@setup xtile
-using Plots, Random
-gr(); theme(:wong2); Plots.default(display_type=:inline, size=(900, 450), framestyle=:box)
+using BazerData, Random
+include(pkgdir(BazerData, "docs", "figtheme.jl"))
 ```
 
 ```@example xtile
@@ -18,13 +18,15 @@ Quintiles of a normal distribution:
 Random.seed!(3) # hide
 x = randn(10_000)
 q = xtile(x, 5)
-p = histogram(; xlabel="x", legend=:topright) # hide
-for i in 1:5 # hide
-    histogram!(p, x[q .== i], bins=-4:0.1:4, linewidth=0.3, label="group $i") # hide
+figure("xtile_quintiles"; alt="Histogram of x, coloured by quintile") do mode, colors, ink # hide
+    p = histogram(; xlabel="x", legend=:topright) # hide
+    for i in 1:5 # hide
+        histogram!(p, x[q .== i], bins=-4:0.1:4, linewidth=0, # hide
+            color=colors[i], label="group $i") # hide
+    end # hide
+    p # hide
 end # hide
-savefig(p, "xtile_quintiles.svg"); nothing # hide
 ```
-![Histogram of x, coloured by quintile](xtile_quintiles.svg)
 
 ## Ties and missing values
 
@@ -53,8 +55,10 @@ xtile([1, 2, 3, 4], 2, weights=Weights([1, 1, 1, 3]))
 
 ```@example xtile
 using CSV, DataFrames
-df = CSV.read(joinpath(pkgdir(BazerData), "test", "data", "penguins.csv"), DataFrame)
-transform!(groupby(df, :species), :body_mass_g => (x -> xtile(x, 4)) => :quartile)
+file = joinpath(pkgdir(BazerData), "test", "data", "penguins.csv")
+df = CSV.read(file, DataFrame)
+transform!(groupby(df, :species),
+    :body_mass_g => (x -> xtile(x, 4)) => :quartile)
 tabulate(df, [:species, :quartile], format_tbl=:wide)
 ```
 
