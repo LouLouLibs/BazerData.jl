@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # DocumenterVitepress reads the tags to decide what `stable` is
       - uses: julia-actions/setup-julia@v3
