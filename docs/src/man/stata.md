@@ -22,7 +22,8 @@ The closest equivalents, with `df` a `DataFrame`. The differences are listed bel
 **There is no `xtset`.** Functions on vectors know nothing about ids, so lags, quantile groups and winsorizing within a group go through `groupby`:
 
 ```julia
-transform!(groupby(df, :industry), :x => (x -> winsorize(x, probs=(0.01, 0.99))) => :x_w)
+transform!(groupby(df, :industry),
+    :x => (x -> winsorize(x, probs=(0.01, 0.99))) => :x_w)
 ```
 
 Lags also need each group to be sorted by time; `sort!(df, [:id, :t])` does it, and `tlag` stops with an error otherwise.

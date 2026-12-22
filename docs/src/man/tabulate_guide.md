@@ -5,7 +5,8 @@
 ```@example tab
 using BazerData, CSV, DataFrames
 
-df = CSV.read(joinpath(pkgdir(BazerData), "test", "data", "penguins.csv"), DataFrame)
+file = joinpath(pkgdir(BazerData), "test", "data", "penguins.csv")
+df = CSV.read(file, DataFrame)
 tabulate(df, :species)
 ```
 

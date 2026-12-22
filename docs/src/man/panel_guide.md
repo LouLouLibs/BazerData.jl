@@ -26,7 +26,8 @@ Within each group, times must be increasing with no duplicates; sort first with 
 For another number of periods use `n`. [`tshift`](@ref) takes both signs: positive for lags, negative for leads.
 
 ```@example panel
-transform(groupby(df, :firm), [:x, :year] => ((x, t) -> tlag(x, t, n=2)) => :lag2_x)
+transform(groupby(df, :firm),
+    [:x, :year] => ((x, t) -> tlag(x, t, n=2)) => :lag2_x)
 ```
 
 ### Dates

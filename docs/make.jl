@@ -1,25 +1,28 @@
-#!/usr/bin/env julia
-
-push!(LOAD_PATH, "../src/")
+# Build the documentation locally:
+#   julia --project=docs docs/make.jl
+# then preview it (the site is in docs/build/1):
+#   python3 -m http.server -d docs/build/1
 
 using BazerData
 using Documenter
+using DocumenterVitepress
 
 DocMeta.setdocmeta!(BazerData, :DocTestSetup, :(using BazerData);
     recursive=true)
 
-makedocs(
-    format = Documenter.HTML(
-        size_threshold = 512_000,
-        size_threshold_warn = 256_000,
-        example_size_threshold = 200_000,
+makedocs(;
+    format = MarkdownVitepress(
+        repo = "github.com/LouLouLibs/BazerData.jl",
+        devbranch = "main",
+        devurl = "dev",
     ),
+    repo = Remotes.GitHub("LouLouLibs", "BazerData.jl"),
     sitename = "BazerData.jl",
-    modules  = [BazerData],
+    modules = [BazerData],
     authors = "Erik Loualiche",
-    version = "",
-    pages=[
-        "Home" => "index.md",
+    # index.md is the home page, reached from the site title. Not listed here: VitePress does not
+    # match its sidebar link (/index) to the page (/), so it showed "Next page: Home" on itself.
+    pages = [
         "Coming from Stata" => "man/stata.md",
         "Guides" => [
             "Tabulate" => "man/tabulate_guide.md",
@@ -30,13 +33,16 @@ makedocs(
         "Library" => [
             "Reference" => "lib/public.md",
             "Internals" => "lib/internals.md",
-        ]
+        ],
     ],
 )
 
-deploydocs(;
+# The repository must be spelled with GitHub's case (LouLouLibs): Documenter compares it with
+# GITHUB_REPOSITORY and does not deploy otherwise.
+DocumenterVitepress.deploydocs(;
     repo = "github.com/LouLouLibs/BazerData.jl",
     target = "build",
     branch = "gh-pages",
+    devbranch = "main",
     push_preview = true,
 )

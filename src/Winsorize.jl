@@ -27,7 +27,8 @@ Based on Matthieu Gomez's winsorize function in the `statar` R package.
 julia> winsorize([1, 2, 3, 4, 100], cutpoints=(0, 10)) |> print
 [1, 2, 3, 4, 10]
 
-julia> winsorize([1, 2, 3, 4, 100], probs=(0, 0.75), replace_value=missing) |> print
+julia> winsorize([1, 2, 3, 4, 100], probs=(0, 0.75),
+           replace_value=missing) |> print
 Union{Missing, Int64}[1, 2, 3, 4, missing]
 ```
 """

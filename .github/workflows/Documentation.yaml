@@ -4,9 +4,14 @@ on:
   push:
     branches:
       - main
-    tags: '*'
+    tags: ['*']
   pull_request:
   workflow_dispatch:
+
+# One deploy at a time across all refs: every build pushes to gh-pages.
+concurrency:
+  group: docs-deploy
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -16,18 +21,19 @@ jobs:
       pull-requests: read
       statuses: write
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0  # DocumenterVitepress reads the tags to decide what `stable` is
       - uses: julia-actions/setup-julia@v3
         with:
-          version: '1'
+          version: '1'  # the docs environment uses [sources], which needs Julia 1.11+
       - uses: julia-actions/cache@v3
       - name: Install dependencies
-        run: julia --project=docs/ -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate()'
+        run: julia --project=docs/ -e 'using Pkg; Pkg.instantiate()'
       - name: Build and deploy
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # If authenticating with GitHub Actions token
-          GKSwstype: "100" # https://discourse.julialang.org/t/generation-of-documentation-fails-qt-qpa-xcb-could-not-connect-to-display/60988
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GKSwstype: "100"  # GR (Plots) draws the figures without a display
         run: julia --project=docs/ docs/make.jl
-
-
